@@ -3,7 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <meta name="theme-color" content="#003178" />
+    <meta name="theme-color" content="#ffffff" />
+
+    <!-- Anti-FOUC Dual-Theme Initialization -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('dentmatch-theme');
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = stored === 'dark' || (stored !== 'light' && prefersDark);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#111111');
+          }
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- Favicon & Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -28,7 +44,6 @@
     />
     <meta property="og:site_name" content="DentMatch KE" />
     <meta property="og:locale" content="en_KE" />
-    <meta property="og:image" content="/favicon.svg" />
 
     <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary" />
@@ -37,7 +52,6 @@
       name="twitter:description"
       content="KMPDC-verified dental talent marketplace with Safaricom Lipa Na M-Pesa escrow and direct reverse-recruitment."
     />
-    <meta name="twitter:image" content="/favicon.svg" />
 
     <!-- Schema.org Structured Data -->
     <script type="application/ld+json">
@@ -66,4 +80,3 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from "express";
+import crypto from "crypto";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
@@ -10,7 +11,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = parseInt(process.env.PORT || "3000", 10);
 
-// Basic Security & Caching Headers
+// Basic Security Headers
 app.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-XSS-Protection", "1; mode=block");
@@ -18,10 +19,22 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// JSON Body Parser with limit
 app.use(express.json({ limit: "2mb" }));
 
-// In-Memory Database for DentMatch KE
+// ----------------------------------------------------
+// DOMAIN INTERFACES
+// ----------------------------------------------------
+export type UserRole = "dentist" | "clinic";
+
+export interface DentistDocumentRecord {
+  id: string;
+  name: string;
+  type: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  status: "Verified" | "Pending Review";
+}
+
 export interface DentistRecord {
   id: string;
   name: string;
@@ -34,6 +47,8 @@ export interface DentistRecord {
   rating: number;
   avatarInitials: string;
   isVerified: boolean;
+  verificationStatus: "Verified" | "Pending Manual Review" | "Unverified";
+  isVisible: boolean;
   status: "Available" | "In Locum" | "Off-Duty";
   bio: string;
   education: {
@@ -47,18 +62,32 @@ export interface DentistRecord {
     duration: string;
   }>;
   equipment: string[];
+  documents: DentistDocumentRecord[];
   locumDailyRate: number;
   permanentMonthlyRate: number;
+}
+
+export interface ClinicRecord {
+  id: string;
+  name: string;
+  location: string;
+  phone: string;
+  email: string;
+  kmpdc: string;
+  chairs: string;
+  equipment: string[];
+  isVerified: boolean;
 }
 
 export interface OfferRecord {
   id: string;
   dentistId: string;
   dentistName: string;
+  clinicId: string;
   clinicName: string;
   clinicLocation: string;
   clinicPhone: string;
-  role: string; // "Locum" | "Permanent"
+  role: string;
   dates: string;
   rate: string;
   salaryValue: number;
@@ -70,12 +99,26 @@ export interface OfferRecord {
   additionalNotes: string;
   escrowStatus: "None" | "Holding" | "Released" | "Refunded";
   escrowAmount?: number;
+  mpesaCheckoutRequestId?: string;
+  mpesaReceiptNumber?: string;
   counterOffer?: {
     proposedRate: string;
     proposedDays: string[];
     note: string;
     timestamp: string;
   };
+  createdAt: string;
+}
+
+export interface MpesaTransactionRecord {
+  checkoutRequestId: string;
+  merchantRequestId: string;
+  clinicId: string;
+  phone: string;
+  amount: number;
+  offerId?: string;
+  transactionStatus: "Pending" | "Completed" | "Failed";
+  mpesaReceiptNumber?: string;
   createdAt: string;
 }
 
@@ -89,226 +132,339 @@ export interface KMPDCRecord {
   county: string;
 }
 
-// Pre-seeded KMPDC Official Registry Mock
+interface PersistedDatabase {
+  dentists: DentistRecord[];
+  clinics: ClinicRecord[];
+  offers: OfferRecord[];
+  mpesaTransactions: Record<string, MpesaTransactionRecord>;
+}
+
+interface AuthPayload {
+  userId: string;
+  phone: string;
+  role: UserRole;
+  dentistId?: string;
+  clinicId?: string;
+  exp: number;
+}
+
+interface AuthenticatedRequest extends Request {
+  auth?: AuthPayload;
+}
+
+// ----------------------------------------------------
+// OFFICIAL KMPDC SEED REGISTRY
+// ----------------------------------------------------
 const KMPDC_REGISTRY: Record<string, KMPDCRecord> = {
-  "A4930": {
+  A4930: {
     licenseNumber: "A4930",
     practitionerName: "Dr. David Omondi",
     specialty: "Orthodontics Specialist",
     qualifications: "BDS (UoN), MDS Ortho (UoN)",
     registrationYear: "2018",
     status: "Active",
-    county: "Nairobi"
+    county: "Nairobi",
   },
-  "B8304": {
+  B8304: {
     licenseNumber: "B8304",
     practitionerName: "Dr. Sarah Kimani",
-    specialty: "General Practitioner",
+    specialty: "General Dentistry",
     qualifications: "BDS (Moi University)",
     registrationYear: "2022",
     status: "Active",
-    county: "Mombasa"
+    county: "Mombasa",
   },
-  "C5921": {
+  C5921: {
     licenseNumber: "C5921",
     practitionerName: "Dr. Kevin Mutua",
-    specialty: "Oral & Maxillofacial Surgeon",
+    specialty: "Oral & Maxillofacial Surgery",
     qualifications: "BDS (UoN), MMed Oral Surg (UoN)",
     registrationYear: "2016",
     status: "Active",
-    county: "Nairobi"
+    county: "Nairobi",
   },
-  "D1042": {
+  D1042: {
     licenseNumber: "D1042",
     practitionerName: "Dr. Amina Abdi",
     specialty: "Pediatric Dentistry",
     qualifications: "BDS (UoN), MSc Paediatric Dentistry",
     registrationYear: "2020",
     status: "Active",
-    county: "Kisumu"
+    county: "Kisumu",
   },
-  "E7719": {
+  E7719: {
     licenseNumber: "E7719",
     practitionerName: "Dr. Brian Kiprop",
     specialty: "Periodontics & Implantology",
     qualifications: "BDS (Moi), Fellowship Implantology",
     registrationYear: "2019",
     status: "Active",
-    county: "Eldoret"
-  }
+    county: "Eldoret",
+  },
 };
 
-let dentistsDb: DentistRecord[] = [
-  {
-    id: "dentist-842",
-    name: "Dr. David Omondi",
-    phone: "+254712345678",
-    specialty: "Orthodontics Specialist",
-    location: "Nairobi (Kilimani / Westlands)",
-    experience: "8 Years",
-    expectedSalary: "KSh 180k+",
-    license: "A4930",
-    rating: 4.9,
-    avatarInitials: "DO",
-    isVerified: true,
-    status: "Available",
-    bio: "Passionate orthodontist experienced with both traditional fixed appliances and clear aligners (Itero / Invisalign). Highly committed to patient satisfaction and clinical excellence.",
-    education: {
-      degree: "Master of Dental Surgery (MDS) in Orthodontics",
-      school: "University of Nairobi",
-      year: "2018"
-    },
-    history: [
-      { role: "Senior Orthodontist", clinic: "Nairobi Dental Hospital", duration: "2020 - Present" },
-      { role: "Resident Dentist", clinic: "Kenyatta National Hospital", duration: "2018 - 2020" }
-    ],
-    equipment: ["CBCT Scanner", "Itero Element", "Laser Biolase", "Rotary Endo Motor"],
-    locumDailyRate: 15000,
-    permanentMonthlyRate: 280000
-  },
-  {
-    id: "dentist-402",
-    name: "Dr. Sarah Kimani",
-    phone: "+254722998877",
-    specialty: "General Practitioner",
-    location: "Mombasa (Nyali / CBD)",
-    experience: "4 Years",
-    expectedSalary: "KSh 120k+",
-    license: "B8304",
-    rating: 4.8,
-    avatarInitials: "SK",
-    isVerified: true,
-    status: "Available",
-    bio: "Skilled general dental practitioner with expertise in restorative dentistry, crown & bridge prosthetics, and rotary endodontics. High patient empathy.",
-    education: {
-      degree: "Bachelor of Dental Surgery (BDS)",
-      school: "Moi University",
-      year: "2022"
-    },
-    history: [
-      { role: "Dental Officer", clinic: "Coast General Teaching & Referral Hospital", duration: "2023 - Present" },
-      { role: "Intern Dentist", clinic: "Mombasa Dental Center", duration: "2022 - 2023" }
-    ],
-    equipment: ["Digital X-Ray (RVG)", "Class B Autoclave", "Apex Locator"],
-    locumDailyRate: 12000,
-    permanentMonthlyRate: 190000
-  },
-  {
-    id: "dentist-105",
-    name: "Dr. Kevin Mutua",
-    phone: "+254733445566",
-    specialty: "Oral & Maxillofacial Surgery",
-    location: "Nairobi (Upper Hill / Parklands)",
-    experience: "10 Years",
-    expectedSalary: "KSh 250k+",
-    license: "C5921",
-    rating: 5.0,
-    avatarInitials: "KM",
-    isVerified: true,
-    status: "Available",
-    bio: "Consultant maxillofacial surgeon handling complex impactions, surgical extractions, dental implants, trauma reconstructions, and outpatient surgical clinics.",
-    education: {
-      degree: "MMed Oral & Maxillofacial Surgery",
-      school: "University of Nairobi",
-      year: "2016"
-    },
-    history: [
-      { role: "Consultant Surgeon", clinic: "Aga Khan University Hospital", duration: "2019 - Present" },
-      { role: "Senior Registrar", clinic: "Kenyatta National Hospital", duration: "2016 - 2019" }
-    ],
-    equipment: ["CBCT Scanner", "Piezo Surgery Unit", "Implant Motor", "Nitrous Oxide Sedation"],
-    locumDailyRate: 25000,
-    permanentMonthlyRate: 350000
-  },
-  {
-    id: "dentist-309",
-    name: "Dr. Amina Abdi",
-    phone: "+254701234890",
-    specialty: "Pediatric Dentistry",
-    location: "Kisumu (Milimani)",
-    experience: "6 Years",
-    expectedSalary: "KSh 150k+",
-    license: "D1042",
-    rating: 4.9,
-    avatarInitials: "AA",
-    isVerified: true,
-    status: "Available",
-    bio: "Specialist in child oral health, preventive dentistry, pulpotomies, stainless steel crowns, and nitrous oxide behavioral management for anxious young patients.",
-    education: {
-      degree: "MSc Paediatric Dentistry",
-      school: "University of Nairobi",
-      year: "2020"
-    },
-    history: [
-      { role: "Pediatric Dentist Lead", clinic: "Victoria Dental Clinic", duration: "2021 - Present" },
-      { role: "Dental Officer", clinic: "Jaramogi Oginga Odinga TRH", duration: "2019 - 2021" }
-    ],
-    equipment: ["Digital X-Ray (RVG)", "Nitrous Oxide Sedation", "Class B Autoclave"],
-    locumDailyRate: 16000,
-    permanentMonthlyRate: 220000
+// ----------------------------------------------------
+// DURABLE JSON STORAGE (.data/db.json)
+// ----------------------------------------------------
+const DATA_DIR = path.join(process.cwd(), ".data");
+const DB_FILE = path.join(DATA_DIR, "db.json");
+const SECRET_FILE = path.join(DATA_DIR, ".session-secret");
+
+function ensureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-];
+}
 
-let offersDb: OfferRecord[] = [
-  {
-    id: "offer-1",
-    dentistId: "dentist-842",
-    dentistName: "Dr. David Omondi",
-    clinicName: "Starlight Dental Clinic",
-    clinicLocation: "Kilimani, Nairobi",
-    clinicPhone: "+254720000111",
-    role: "Locum",
-    dates: "15th-17th Oct, 2026",
-    rate: "KES 15,000 / day",
-    salaryValue: 15000,
-    positionType: "locum",
-    selectedDays: ["Mon", "Tue", "Wed", "Thu", "Fri"],
-    equipment: ["Digital X-Ray (RVG)", "Class B Autoclave", "Rotary Endo Motor"],
-    timeAgo: "2 hours ago",
-    status: "Pending",
-    additionalNotes: "We have an upcoming peak orthodontic review schedule. 4 fully equipped chairs and dedicated dental nursing assistant provided.",
-    escrowStatus: "Holding",
-    escrowAmount: 15000,
-    createdAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString()
-  },
-  {
-    id: "offer-2",
-    dentistId: "dentist-402",
-    dentistName: "Dr. Sarah Kimani",
-    clinicName: "Prime Dental Center",
-    clinicLocation: "Nyali, Mombasa",
-    clinicPhone: "+254722112233",
-    role: "Permanent",
-    dates: "Full Time",
-    rate: "KES 250,000 / month",
-    salaryValue: 250000,
-    positionType: "permanent",
-    selectedDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-    equipment: ["CBCT Scanner", "Soft Tissue Laser", "Class B Autoclave"],
-    timeAgo: "2 days ago",
-    status: "Accepted",
-    additionalNotes: "Permanent lead practitioner contract with CPD allowance and health cover.",
-    escrowStatus: "None",
-    createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString()
+function resolveSessionSecret(): string {
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
+    return process.env.SESSION_SECRET;
   }
-];
+  ensureDataDir();
+  if (fs.existsSync(SECRET_FILE)) {
+    const existing = fs.readFileSync(SECRET_FILE, "utf8").trim();
+    if (existing.length >= 32) return existing;
+  }
+  const generated = crypto.randomBytes(32).toString("hex");
+  fs.writeFileSync(SECRET_FILE, generated, { mode: 0o600 });
+  return generated;
+}
 
-let clinicProfile = {
-  id: "clinic-1",
-  name: "Smilecare Dental Clinic",
-  location: "Westlands, Nairobi",
-  phone: "+254 700 000 000",
-  email: "admin@smilecare.co.ke",
-  kmpdc: "FAC-89302",
-  chairs: "4 fully equipped dental chairs",
-  equipment: ["OPG", "Intraoral Camera", "Rotary Endo", "Autoclave Class B"],
-  isVerified: true
-};
+const SESSION_SECRET = resolveSessionSecret();
+const IS_DEMO_OTP_MODE = !process.env.AFRICASTALKING_API_KEY && process.env.ALLOW_DEMO_OTP !== "false";
 
-// Simulated Phone OTP Store
-const otpStore: Record<string, { code: string; expiresAt: number; role?: string }> = {};
+function createSeedData(): PersistedDatabase {
+  return {
+    dentists: [
+      {
+        id: "dentist-842",
+        name: "Dr. David Omondi",
+        phone: "+254712345678",
+        specialty: "Orthodontics Specialist",
+        location: "Nairobi (Kilimani / Westlands)",
+        experience: "8 Years",
+        expectedSalary: "KSh 15k+ / day",
+        license: "A4930",
+        rating: 4.9,
+        avatarInitials: "DO",
+        isVerified: true,
+        verificationStatus: "Verified",
+        isVisible: true,
+        status: "Available",
+        bio: "Passionate orthodontist experienced with both traditional fixed appliances and clear aligners (Itero / Invisalign). Highly committed to patient satisfaction and clinical excellence.",
+        education: {
+          degree: "Master of Dental Surgery (MDS) in Orthodontics",
+          school: "University of Nairobi",
+          year: "2018",
+        },
+        history: [
+          { role: "Senior Orthodontist", clinic: "Nairobi Dental Hospital", duration: "2020 - Present" },
+          { role: "Resident Dentist", clinic: "Kenyatta National Hospital", duration: "2018 - 2020" },
+        ],
+        equipment: ["CBCT Scanner", "Itero Element", "Laser Biolase", "Rotary Endo Motor"],
+        documents: [
+          {
+            id: "doc-seed-1",
+            name: "KMPDC_Retention_2026_A4930.pdf",
+            type: "application/pdf",
+            sizeBytes: 245760,
+            uploadedAt: new Date(Date.now() - 30 * 86400 * 1000).toISOString(),
+            status: "Verified",
+          },
+        ],
+        locumDailyRate: 15000,
+        permanentMonthlyRate: 280000,
+      },
+      {
+        id: "dentist-402",
+        name: "Dr. Sarah Kimani",
+        phone: "+254722998877",
+        specialty: "General Dentistry",
+        location: "Mombasa (Nyali / CBD)",
+        experience: "4 Years",
+        expectedSalary: "KSh 12k+ / day",
+        license: "B8304",
+        rating: 4.8,
+        avatarInitials: "SK",
+        isVerified: true,
+        verificationStatus: "Verified",
+        isVisible: true,
+        status: "Available",
+        bio: "Skilled general dental practitioner with expertise in restorative dentistry, crown & bridge prosthetics, and rotary endodontics. High patient empathy.",
+        education: {
+          degree: "Bachelor of Dental Surgery (BDS)",
+          school: "Moi University",
+          year: "2022",
+        },
+        history: [
+          { role: "Dental Officer", clinic: "Coast General Teaching & Referral Hospital", duration: "2023 - Present" },
+          { role: "Intern Dentist", clinic: "Mombasa Dental Center", duration: "2022 - 2023" },
+        ],
+        equipment: ["Digital X-Ray (RVG)", "Class B Autoclave", "Apex Locator"],
+        documents: [],
+        locumDailyRate: 12000,
+        permanentMonthlyRate: 190000,
+      },
+      {
+        id: "dentist-105",
+        name: "Dr. Kevin Mutua",
+        phone: "+254733445566",
+        specialty: "Oral & Maxillofacial Surgery",
+        location: "Nairobi (Upper Hill / Parklands)",
+        experience: "10 Years",
+        expectedSalary: "KSh 25k+ / day",
+        license: "C5921",
+        rating: 5.0,
+        avatarInitials: "KM",
+        isVerified: true,
+        verificationStatus: "Verified",
+        isVisible: true,
+        status: "Available",
+        bio: "Consultant maxillofacial surgeon handling complex impactions, surgical extractions, dental implants, trauma reconstructions, and outpatient surgical clinics.",
+        education: {
+          degree: "MMed Oral & Maxillofacial Surgery",
+          school: "University of Nairobi",
+          year: "2016",
+        },
+        history: [
+          { role: "Consultant Surgeon", clinic: "Aga Khan University Hospital", duration: "2019 - Present" },
+          { role: "Senior Registrar", clinic: "Kenyatta National Hospital", duration: "2016 - 2019" },
+        ],
+        equipment: ["CBCT Scanner", "Piezo Surgery Unit", "Implant Motor", "Nitrous Oxide Sedation"],
+        documents: [],
+        locumDailyRate: 25000,
+        permanentMonthlyRate: 350000,
+      },
+      {
+        id: "dentist-309",
+        name: "Dr. Amina Abdi",
+        phone: "+254701234890",
+        specialty: "Pediatric Dentistry",
+        location: "Kisumu (Milimani)",
+        experience: "6 Years",
+        expectedSalary: "KSh 16k+ / day",
+        license: "D1042",
+        rating: 4.9,
+        avatarInitials: "AA",
+        isVerified: true,
+        verificationStatus: "Verified",
+        isVisible: true,
+        status: "Available",
+        bio: "Specialist in child oral health, preventive dentistry, pulpotomies, stainless steel crowns, and nitrous oxide behavioral management for anxious young patients.",
+        education: {
+          degree: "MSc Paediatric Dentistry",
+          school: "University of Nairobi",
+          year: "2020",
+        },
+        history: [
+          { role: "Pediatric Dentist Lead", clinic: "Victoria Dental Clinic", duration: "2021 - Present" },
+          { role: "Dental Officer", clinic: "Jaramogi Oginga Odinga TRH", duration: "2019 - 2021" },
+        ],
+        equipment: ["Digital X-Ray (RVG)", "Nitrous Oxide Sedation", "Class B Autoclave"],
+        documents: [],
+        locumDailyRate: 16000,
+        permanentMonthlyRate: 220000,
+      },
+    ],
+    clinics: [
+      {
+        id: "clinic-1",
+        name: "Smilecare Dental Clinic",
+        location: "Westlands, Nairobi",
+        phone: "+254700000000",
+        email: "admin@smilecare.co.ke",
+        kmpdc: "FAC-89302",
+        chairs: "4 fully equipped dental chairs",
+        equipment: ["OPG", "Intraoral Camera", "Rotary Endo", "Autoclave Class B"],
+        isVerified: true,
+      },
+    ],
+    offers: [
+      {
+        id: "offer-1",
+        dentistId: "dentist-842",
+        dentistName: "Dr. David Omondi",
+        clinicId: "clinic-1",
+        clinicName: "Starlight Dental Clinic",
+        clinicLocation: "Kilimani, Nairobi",
+        clinicPhone: "+254720000111",
+        role: "Locum",
+        dates: "15th-17th Nov, 2026",
+        rate: "KES 15,000 / day",
+        salaryValue: 15000,
+        positionType: "locum",
+        selectedDays: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+        equipment: ["Digital X-Ray (RVG)", "Class B Autoclave", "Rotary Endo Motor"],
+        timeAgo: "2 hours ago",
+        status: "Pending",
+        additionalNotes:
+          "We have an upcoming peak orthodontic review schedule. 4 fully equipped chairs and dedicated dental nursing assistant provided.",
+        escrowStatus: "Holding",
+        escrowAmount: 15000,
+        createdAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+      },
+      {
+        id: "offer-2",
+        dentistId: "dentist-402",
+        dentistName: "Dr. Sarah Kimani",
+        clinicId: "clinic-1",
+        clinicName: "Prime Dental Center",
+        clinicLocation: "Nyali, Mombasa",
+        clinicPhone: "+254722112233",
+        role: "Permanent",
+        dates: "Full Time",
+        rate: "KES 250,000 / month",
+        salaryValue: 250000,
+        positionType: "permanent",
+        selectedDays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        equipment: ["CBCT Scanner", "Soft Tissue Laser", "Class B Autoclave"],
+        timeAgo: "2 days ago",
+        status: "Accepted",
+        additionalNotes: "Permanent lead practitioner contract with CPD allowance and health cover.",
+        escrowStatus: "None",
+        createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+      },
+    ],
+    mpesaTransactions: {},
+  };
+}
 
-// Helper: Normalize Kenyan Phone Number
+function loadDb(): PersistedDatabase {
+  ensureDataDir();
+  if (fs.existsSync(DB_FILE)) {
+    try {
+      const raw = fs.readFileSync(DB_FILE, "utf8");
+      const parsed = JSON.parse(raw) as PersistedDatabase;
+      if (Array.isArray(parsed.dentists) && Array.isArray(parsed.clinics) && Array.isArray(parsed.offers)) {
+        return {
+          ...parsed,
+          mpesaTransactions: parsed.mpesaTransactions || {},
+        };
+      }
+    } catch (err) {
+      console.warn("[DentMatch KE] Failed to parse .data/db.json, re-seeding:", err);
+    }
+  }
+  const seed = createSeedData();
+  saveDb(seed);
+  return seed;
+}
+
+function saveDb(data: PersistedDatabase): void {
+  ensureDataDir();
+  const tmpFile = `${DB_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), "utf8");
+  fs.renameSync(tmpFile, DB_FILE);
+}
+
+const db: PersistedDatabase = loadDb();
+
+// In-Memory OTP Store with expiry & attempt limits
+const otpStore: Record<string, { code: string; expiresAt: number; role: UserRole; attempts: number }> = {};
+
+// ----------------------------------------------------
+// HELPERS & AUTHENTICATION MIDDLEWARE
+// ----------------------------------------------------
 function normalizeKenyanPhone(phone: string): string {
   let cleaned = phone.replace(/[\s\-()]/g, "");
   if (cleaned.startsWith("07") || cleaned.startsWith("01")) {
@@ -321,414 +477,1053 @@ function normalizeKenyanPhone(phone: string): string {
   return cleaned;
 }
 
+function isValidKenyanPhone(normalizedPhone: string): boolean {
+  return /^\+254(7|1)\d{8}$/.test(normalizedPhone);
+}
+
+function formatTimeAgo(isoDate: string): string {
+  const diffMs = Date.now() - new Date(isoDate).getTime();
+  const mins = Math.max(0, Math.floor(diffMs / 60000));
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min${mins === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+function signToken(payload: Omit<AuthPayload, "exp">, ttlSeconds = 86400): string {
+  const fullPayload: AuthPayload = {
+    ...payload,
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+  };
+  const headerB64 = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const payloadB64 = Buffer.from(JSON.stringify(fullPayload)).toString("base64url");
+  const signingInput = `${headerB64}.${payloadB64}`;
+  const signature = crypto.createHmac("sha256", SESSION_SECRET).update(signingInput).digest("base64url");
+  return `${signingInput}.${signature}`;
+}
+
+function verifyToken(token: string): AuthPayload | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, signatureB64] = parts;
+  const signingInput = `${headerB64}.${payloadB64}`;
+  const expectedSig = crypto.createHmac("sha256", SESSION_SECRET).update(signingInput).digest("base64url");
+
+  const sigBuf = Buffer.from(signatureB64);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+
+  try {
+    const decoded = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as AuthPayload;
+    if (!decoded.exp || decoded.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function extractAuth(req: AuthenticatedRequest): AuthPayload | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) return null;
+  return verifyToken(header.slice(7).trim());
+}
+
+function optionalAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction): void {
+  const payload = extractAuth(req);
+  if (payload) req.auth = payload;
+  next();
+}
+
+function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const payload = extractAuth(req);
+  if (!payload) {
+    res.status(401).json({ error: "Authentication required. Please sign in with your Kenyan phone number." });
+    return;
+  }
+  req.auth = payload;
+  next();
+}
+
+function requireRole(role: UserRole) {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    if (!req.auth) {
+      res.status(401).json({ error: "Authentication required." });
+      return;
+    }
+    if (req.auth.role !== role) {
+      res.status(403).json({ error: `Access restricted to ${role} accounts.` });
+      return;
+    }
+    next();
+  };
+}
+
+function maskDentistForViewer(dentist: DentistRecord, auth?: AuthPayload): Omit<DentistRecord, "phone"> & { phone?: string } {
+  const isSelf = auth?.role === "dentist" && auth.dentistId === dentist.id;
+  const hasAcceptedOffer =
+    auth?.role === "clinic" &&
+    db.offers.some(
+      (o) => o.clinicId === auth.clinicId && o.dentistId === dentist.id && o.status === "Accepted"
+    );
+
+  if (isSelf || hasAcceptedOffer) {
+    return { ...dentist };
+  }
+
+  const { phone: _redactedPhone, ...publicFields } = dentist;
+  return publicFields;
+}
+
+function serializeOffer(offer: OfferRecord): OfferRecord {
+  return {
+    ...offer,
+    timeAgo: formatTimeAgo(offer.createdAt),
+  };
+}
+
 // ----------------------------------------------------
 // API ROUTES
 // ----------------------------------------------------
 
-// 1. Health check & Diagnostics (Production Container Ready)
+// 1. Health & Diagnostics
 app.get("/api/health", (_req: Request, res: Response) => {
   const memory = process.memoryUsage();
   res.json({
     status: "ok",
     service: "DentMatch KE API",
-    version: "2.0.0",
+    version: "2.1.0",
     environment: process.env.NODE_ENV || "development",
+    demoOtpMode: IS_DEMO_OTP_MODE,
     uptimeSeconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
     system: {
       nodeVersion: process.version,
       platform: process.platform,
       memoryRssMb: Math.round(memory.rss / (1024 * 1024)),
-      memoryHeapUsedMb: Math.round(memory.heapUsed / (1024 * 1024))
+      memoryHeapUsedMb: Math.round(memory.heapUsed / (1024 * 1024)),
     },
     database: {
       status: "connected",
-      dentistsCount: dentistsDb.length,
-      offersCount: offersDb.length,
-      kmpdcRegistryCount: Object.keys(KMPDC_REGISTRY).length
-    }
+      storage: "json-file",
+      dentistsCount: db.dentists.length,
+      clinicsCount: db.clinics.length,
+      offersCount: db.offers.length,
+      kmpdcRegistryCount: Object.keys(KMPDC_REGISTRY).length,
+    },
   });
 });
 
-// Platform Metadata & Capabilities API
 app.get("/api/info", (_req: Request, res: Response) => {
   res.json({
     platform: "DentMatch KE",
     description: "Kenya's Reverse-Recruitment Dental Marketplace",
-    version: "2.0.0",
+    version: "2.1.0",
     features: [
-      "KMPDC Automated License Verification",
+      "KMPDC Registry Verification",
       "Safaricom Lipa Na M-Pesa Online STK Push Escrow",
       "Africa's Talking SMS & WhatsApp Notification Triggers",
       "Reverse-Recruitment Contracting Flow",
-      "Market Compensation Benchmarks (KES)"
+      "Market Compensation Benchmarks (KES)",
     ],
     supportedCounties: ["Nairobi", "Mombasa", "Kisumu", "Nakuru", "Eldoret", "Kiambu"],
     currency: "KES",
-    dialCode: "+254"
+    dialCode: "+254",
   });
 });
 
-// 2. KMPDC Official Registry Verification
+// 2. KMPDC Registry Verification
 app.get("/api/kmpdc/verify/:licenseNumber", (req: Request, res: Response) => {
   const license = req.params.licenseNumber.trim().toUpperCase();
   const record = KMPDC_REGISTRY[license];
 
   if (record) {
-    return res.json({
-      verified: true,
+    res.json({
+      verified: record.status === "Active",
+      formatValid: true,
+      verificationSource: "KMPDC_REGISTRY",
       data: record,
-      message: `Verified KMPDC Registry Record for ${record.practitionerName}`
+      message: `Verified KMPDC Registry Record for ${record.practitionerName}`,
     });
+    return;
   }
 
-  // Fallback for standard Kenyan medical registry validation pattern (e.g., A1234 or B9999)
-  const isValidFormat = /^[A-Z][0-9]{4,5}$/i.test(license);
+  const isValidFormat = /^[A-Z][0-9]{4,5}$/.test(license);
   if (isValidFormat) {
-    return res.json({
-      verified: true,
-      data: {
-        licenseNumber: license,
-        practitionerName: `Dr. Registered Practitioner (${license})`,
-        specialty: "Dental Surgeon",
-        qualifications: "Bachelor of Dental Surgery (BDS)",
-        registrationYear: "2021",
-        status: "Active",
-        county: "Nairobi"
-      },
-      message: "Valid KMPDC Registry Format - Active Status confirmed"
+    res.json({
+      verified: false,
+      formatValid: true,
+      verificationSource: "FORMAT_CHECK",
+      message: `Format valid (${license}), not yet matched in seeded KMPDC registry. Profile will be flagged Pending Manual Review.`,
     });
+    return;
   }
 
-  return res.status(404).json({
+  res.status(404).json({
     verified: false,
-    message: `License number '${license}' not found in active KMPDC registry. Please check your registration certificate.`
+    formatValid: false,
+    message: `License number '${license}' is invalid or not found in the KMPDC registry (expected format e.g. A4930).`,
   });
 });
 
-// 3. Phone OTP Authentication (Kenyan SMS / WhatsApp OTP)
+// 3. Phone OTP Authentication
 app.post("/api/auth/otp/send", (req: Request, res: Response) => {
-  const { phone, role } = req.body;
-  if (!phone) {
-    return res.status(400).json({ error: "Phone number is required" });
+  const { phone, role } = req.body as { phone?: string; role?: string };
+  if (!phone || !phone.trim()) {
+    res.status(400).json({ error: "Phone number is required." });
+    return;
   }
 
   const normalizedPhone = normalizeKenyanPhone(phone);
-  // Default OTP is 7788 for quick testing & instant preview, or 6-digit code
-  const code = "7788"; 
-  const expiresAt = Date.now() + 10 * 60 * 1000; // 10 mins
+  if (!isValidKenyanPhone(normalizedPhone)) {
+    res.status(400).json({ error: "Enter a valid Kenyan mobile number (+254 7XX XXX XXX or 01XX XXX XXX)." });
+    return;
+  }
 
-  otpStore[normalizedPhone] = { code, expiresAt, role: role || "dentist" };
+  const validRole: UserRole = role === "clinic" ? "clinic" : "dentist";
+  const code = IS_DEMO_OTP_MODE ? "7788" : String(crypto.randomInt(1000, 10000));
+  const expiresAt = Date.now() + 10 * 60 * 1000;
 
-  console.log(`[DentMatch KE Auth] OTP ${code} generated for ${normalizedPhone}`);
+  otpStore[normalizedPhone] = { code, expiresAt, role: validRole, attempts: 0 };
 
-  return res.json({
+  console.log(`[DentMatch KE Auth] OTP issued for ${normalizedPhone} (${validRole})`);
+
+  res.json({
     success: true,
     phone: normalizedPhone,
     message: `Verification code sent to ${normalizedPhone} via SMS & WhatsApp.`,
-    debugCode: code // Facilitate easy instant sign-in during evaluation
+    ...(IS_DEMO_OTP_MODE ? { debugCode: code } : {}),
   });
 });
 
 app.post("/api/auth/otp/verify", (req: Request, res: Response) => {
-  const { phone, code, role } = req.body;
+  const { phone, code, role } = req.body as { phone?: string; code?: string; role?: string };
   if (!phone || !code) {
-    return res.status(400).json({ error: "Phone and verification code are required" });
+    res.status(400).json({ error: "Phone and verification code are required." });
+    return;
   }
 
   const normalizedPhone = normalizeKenyanPhone(phone);
+  const cleanCode = String(code).trim();
   const stored = otpStore[normalizedPhone];
 
-  // Allow "7788" or "1234" universally for instant access, or matched stored code
-  if (code === "7788" || code === "1234" || (stored && stored.code === code)) {
-    delete otpStore[normalizedPhone];
-
-    // Find or create profile
-    let dentist = dentistsDb.find(d => normalizeKenyanPhone(d.phone) === normalizedPhone);
-    if (!dentist && role === "dentist") {
-      dentist = dentistsDb[0]; // dr. omondi
+  if (stored) {
+    if (Date.now() > stored.expiresAt) {
+      delete otpStore[normalizedPhone];
+      res.status(400).json({ error: "Verification code has expired. Please request a new code." });
+      return;
     }
-
-    return res.json({
-      success: true,
-      token: `dm_jwt_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-      user: {
-        phone: normalizedPhone,
-        role: role || (stored?.role) || "dentist",
-        dentistProfile: dentist || dentistsDb[0],
-        clinicProfile: clinicProfile
-      }
-    });
+    if (stored.attempts >= 5) {
+      delete otpStore[normalizedPhone];
+      res.status(429).json({ error: "Too many failed attempts. Please request a new verification code." });
+      return;
+    }
   }
 
-  return res.status(400).json({ error: "Invalid or expired verification code. Use code: 7788" });
+  const matchesStored = Boolean(stored && stored.code === cleanCode);
+  const matchesDemoCode = IS_DEMO_OTP_MODE && (cleanCode === "7788" || cleanCode === "1234");
+
+  if (!matchesStored && !matchesDemoCode) {
+    if (stored) stored.attempts += 1;
+    res.status(400).json({
+      error: IS_DEMO_OTP_MODE
+        ? "Invalid or expired verification code. Demo code: 7788"
+        : "Invalid or expired verification code.",
+    });
+    return;
+  }
+
+  delete otpStore[normalizedPhone];
+
+  const resolvedRole: UserRole =
+    role === "clinic" || role === "dentist" ? role : stored?.role || "dentist";
+
+  let isNewUser = false;
+
+  if (resolvedRole === "dentist") {
+    let dentist = db.dentists.find((d) => normalizeKenyanPhone(d.phone) === normalizedPhone);
+    if (!dentist) {
+      isNewUser = true;
+      dentist = {
+        id: `dentist-${Date.now()}`,
+        name: "Dr. New Practitioner",
+        phone: normalizedPhone,
+        specialty: "General Dentistry",
+        location: "Nairobi",
+        experience: "1 Year",
+        expectedSalary: "KSh 12k+ / day",
+        license: "PENDING",
+        rating: 5.0,
+        avatarInitials: "DR",
+        isVerified: false,
+        verificationStatus: "Unverified",
+        isVisible: true,
+        status: "Available",
+        bio: "Newly registered Kenyan dental practitioner.",
+        education: {
+          degree: "Bachelor of Dental Surgery (BDS)",
+          school: "University of Nairobi",
+          year: String(new Date().getFullYear() - 1),
+        },
+        history: [],
+        equipment: ["Digital X-Ray (RVG)", "Class B Autoclave"],
+        documents: [],
+        locumDailyRate: 12000,
+        permanentMonthlyRate: 180000,
+      };
+      db.dentists.unshift(dentist);
+      saveDb(db);
+    }
+
+    const token = signToken({
+      userId: dentist.id,
+      phone: normalizedPhone,
+      role: "dentist",
+      dentistId: dentist.id,
+    });
+
+    res.json({
+      success: true,
+      isNewUser,
+      token,
+      user: {
+        id: dentist.id,
+        phone: normalizedPhone,
+        role: "dentist",
+        dentistId: dentist.id,
+        dentistProfile: dentist,
+      },
+    });
+    return;
+  }
+
+  // Clinic role
+  let clinic = db.clinics.find((c) => normalizeKenyanPhone(c.phone) === normalizedPhone);
+  if (!clinic) {
+    isNewUser = true;
+    clinic = {
+      id: `clinic-${Date.now()}`,
+      name: "My Dental Clinic",
+      location: "Nairobi",
+      phone: normalizedPhone,
+      email: "",
+      kmpdc: "FAC-PENDING",
+      chairs: "2 dental chairs",
+      equipment: ["Digital X-Ray (RVG)", "Autoclave Class B"],
+      isVerified: false,
+    };
+    db.clinics.push(clinic);
+    saveDb(db);
+  }
+
+  const token = signToken({
+    userId: clinic.id,
+    phone: normalizedPhone,
+    role: "clinic",
+    clinicId: clinic.id,
+  });
+
+  res.json({
+    success: true,
+    isNewUser,
+    token,
+    user: {
+      id: clinic.id,
+      phone: normalizedPhone,
+      role: "clinic",
+      clinicId: clinic.id,
+      clinicProfile: clinic,
+    },
+  });
+});
+
+app.get("/api/auth/me", requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const auth = req.auth!;
+  if (auth.role === "dentist") {
+    const dentist = db.dentists.find((d) => d.id === auth.dentistId);
+    if (!dentist) {
+      res.status(404).json({ error: "Dentist profile not found." });
+      return;
+    }
+    res.json({
+      user: {
+        id: auth.userId,
+        phone: auth.phone,
+        role: "dentist",
+        dentistId: dentist.id,
+        dentistProfile: dentist,
+      },
+    });
+    return;
+  }
+
+  const clinic = db.clinics.find((c) => c.id === auth.clinicId);
+  if (!clinic) {
+    res.status(404).json({ error: "Clinic profile not found." });
+    return;
+  }
+  res.json({
+    user: {
+      id: auth.userId,
+      phone: auth.phone,
+      role: "clinic",
+      clinicId: clinic.id,
+      clinicProfile: clinic,
+    },
+  });
 });
 
 // 4. Dentists Marketplace API
-app.get("/api/dentists", (req: Request, res: Response) => {
-  const { specialty, location, experience, search } = req.query;
+app.get("/api/dentists", optionalAuth, (req: AuthenticatedRequest, res: Response) => {
+  const { specialty, location, search } = req.query;
 
-  let results = [...dentistsDb];
+  let results = db.dentists.filter((d) => d.isVisible !== false);
 
   if (specialty && specialty !== "all" && specialty !== "All Specialties") {
-    results = results.filter(d => 
+    results = results.filter((d) =>
       d.specialty.toLowerCase().includes(String(specialty).toLowerCase())
     );
   }
 
   if (location && location !== "all" && location !== "All Locations") {
-    results = results.filter(d => 
+    results = results.filter((d) =>
       d.location.toLowerCase().includes(String(location).toLowerCase())
     );
   }
 
   if (search) {
     const q = String(search).toLowerCase();
-    results = results.filter(d => 
-      d.name.toLowerCase().includes(q) ||
-      d.specialty.toLowerCase().includes(q) ||
-      d.location.toLowerCase().includes(q) ||
-      d.license.toLowerCase().includes(q) ||
-      d.equipment.some(eq => eq.toLowerCase().includes(q))
+    results = results.filter(
+      (d) =>
+        d.name.toLowerCase().includes(q) ||
+        d.specialty.toLowerCase().includes(q) ||
+        d.location.toLowerCase().includes(q) ||
+        d.license.toLowerCase().includes(q) ||
+        d.equipment.some((eq) => eq.toLowerCase().includes(q))
     );
   }
 
   res.json({
     total: results.length,
-    dentists: results
+    dentists: results.map((d) => maskDentistForViewer(d, req.auth)),
   });
 });
 
-app.get("/api/dentists/:id", (req: Request, res: Response) => {
-  const dentist = dentistsDb.find(d => d.id === req.params.id);
+app.get("/api/dentists/:id", optionalAuth, (req: AuthenticatedRequest, res: Response) => {
+  const dentist = db.dentists.find((d) => d.id === req.params.id);
   if (!dentist) {
-    return res.status(404).json({ error: "Dentist not found" });
+    res.status(404).json({ error: "Dentist not found" });
+    return;
   }
-  res.json(dentist);
+  res.json(maskDentistForViewer(dentist, req.auth));
 });
 
-app.post("/api/dentists", (req: Request, res: Response) => {
-  const newDentist: DentistRecord = {
-    id: `dentist-${Date.now()}`,
-    name: req.body.name || "Dr. Dental Practitioner",
-    phone: req.body.phone || "+254700000000",
-    specialty: req.body.specialty || "General Dentistry",
-    location: req.body.location || "Nairobi",
-    experience: req.body.experience || "3 Years",
-    expectedSalary: req.body.expectedSalary || "KSh 150k+",
-    license: req.body.license || "A" + Math.floor(1000 + Math.random() * 9000),
-    rating: 4.9,
-    avatarInitials: (req.body.name || "Dr").split(" ").map((n: string) => n[0]).join("").substring(0, 2).toUpperCase(),
-    isVerified: true,
-    status: "Available",
-    bio: req.body.bio || "Dedicated Kenyan dental surgeon registered with KMPDC.",
-    education: req.body.education || {
-      degree: "Bachelor of Dental Surgery (BDS)",
-      school: "University of Nairobi",
-      year: "2020"
-    },
-    history: req.body.history || [],
-    equipment: req.body.equipment || ["Digital X-Ray (RVG)", "Class B Autoclave"],
-    locumDailyRate: Number(req.body.locumDailyRate) || 15000,
-    permanentMonthlyRate: Number(req.body.permanentMonthlyRate) || 220000
-  };
+app.patch("/api/dentists/:id", requireAuth, requireRole("dentist"), (req: AuthenticatedRequest, res: Response) => {
+  if (req.auth!.dentistId !== req.params.id) {
+    res.status(403).json({ error: "You can only update your own practitioner profile." });
+    return;
+  }
 
-  dentistsDb.unshift(newDentist);
-  res.status(201).json(newDentist);
-});
-
-app.patch("/api/dentists/:id", (req: Request, res: Response) => {
-  const index = dentistsDb.findIndex(d => d.id === req.params.id);
+  const index = db.dentists.findIndex((d) => d.id === req.params.id);
   if (index === -1) {
-    return res.status(404).json({ error: "Dentist not found" });
+    res.status(404).json({ error: "Dentist not found" });
+    return;
   }
 
-  dentistsDb[index] = {
-    ...dentistsDb[index],
-    ...req.body
-  };
+  const current = db.dentists[index];
+  const body = req.body as Partial<DentistRecord>;
+  const updated: DentistRecord = { ...current };
 
-  res.json(dentistsDb[index]);
+  if (typeof body.name === "string" && body.name.trim()) {
+    updated.name = body.name.trim();
+    updated.avatarInitials = updated.name
+      .replace(/^Dr\.?\s+/i, "")
+      .split(/\s+/)
+      .map((n) => n[0])
+      .join("")
+      .substring(0, 2)
+      .toUpperCase() || "DR";
+  }
+  if (typeof body.specialty === "string" && body.specialty.trim()) {
+    updated.specialty = body.specialty.trim();
+  }
+  if (typeof body.location === "string" && body.location.trim()) {
+    updated.location = body.location.trim();
+  }
+  if (typeof body.experience === "string" && body.experience.trim()) {
+    updated.experience = body.experience.trim();
+  }
+  if (typeof body.bio === "string") {
+    updated.bio = body.bio.trim();
+  }
+  if (typeof body.isVisible === "boolean") {
+    updated.isVisible = body.isVisible;
+  }
+  if (body.status && ["Available", "In Locum", "Off-Duty"].includes(body.status)) {
+    updated.status = body.status;
+  }
+  if (typeof body.locumDailyRate === "number" && Number.isFinite(body.locumDailyRate) && body.locumDailyRate > 0) {
+    updated.locumDailyRate = body.locumDailyRate;
+    updated.expectedSalary = `KSh ${Math.round(body.locumDailyRate / 1000)}k+ / day`;
+  }
+  if (
+    typeof body.permanentMonthlyRate === "number" &&
+    Number.isFinite(body.permanentMonthlyRate) &&
+    body.permanentMonthlyRate > 0
+  ) {
+    updated.permanentMonthlyRate = body.permanentMonthlyRate;
+  }
+  if (typeof body.expectedSalary === "string" && body.expectedSalary.trim() && !body.locumDailyRate) {
+    updated.expectedSalary = body.expectedSalary.trim();
+  }
+  if (Array.isArray(body.equipment)) {
+    updated.equipment = body.equipment.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  }
+  if (body.education && typeof body.education === "object") {
+    updated.education = {
+      degree: String(body.education.degree || current.education.degree),
+      school: String(body.education.school || current.education.school),
+      year: String(body.education.year || current.education.year),
+    };
+  }
+  if (typeof body.license === "string" && body.license.trim()) {
+    const normalizedLicense = body.license.trim().toUpperCase();
+    updated.license = normalizedLicense;
+    const registryRecord = KMPDC_REGISTRY[normalizedLicense];
+    if (registryRecord && registryRecord.status === "Active") {
+      updated.isVerified = true;
+      updated.verificationStatus = "Verified";
+    } else if (/^[A-Z][0-9]{4,5}$/.test(normalizedLicense)) {
+      updated.isVerified = false;
+      updated.verificationStatus = "Pending Manual Review";
+    } else {
+      updated.isVerified = false;
+      updated.verificationStatus = "Unverified";
+    }
+  }
+
+  db.dentists[index] = updated;
+  saveDb(db);
+  res.json(updated);
 });
+
+app.post(
+  "/api/dentists/:id/documents",
+  requireAuth,
+  requireRole("dentist"),
+  (req: AuthenticatedRequest, res: Response) => {
+    if (req.auth!.dentistId !== req.params.id) {
+      res.status(403).json({ error: "You can only upload documents to your own profile." });
+      return;
+    }
+
+    const index = db.dentists.findIndex((d) => d.id === req.params.id);
+    if (index === -1) {
+      res.status(404).json({ error: "Dentist not found" });
+      return;
+    }
+
+    const { name, type, sizeBytes } = req.body as { name?: string; type?: string; sizeBytes?: number };
+    if (!name || typeof sizeBytes !== "number" || sizeBytes <= 0) {
+      res.status(400).json({ error: "Valid file metadata (name, sizeBytes) is required." });
+      return;
+    }
+    if (sizeBytes > 5 * 1024 * 1024) {
+      res.status(400).json({ error: "File size exceeds 5MB limit." });
+      return;
+    }
+
+    const allowedExtensions = /\.(pdf|jpg|jpeg|png)$/i;
+    if (!allowedExtensions.test(name)) {
+      res.status(400).json({ error: "Only PDF, JPG, and PNG certificates are supported." });
+      return;
+    }
+
+    const doc: DentistDocumentRecord = {
+      id: `doc-${Date.now()}`,
+      name: path.basename(name),
+      type: type || "application/octet-stream",
+      sizeBytes,
+      uploadedAt: new Date().toISOString(),
+      status: "Pending Review",
+    };
+
+    const existingDocs = db.dentists[index].documents || [];
+    db.dentists[index].documents = [doc, ...existingDocs];
+    saveDb(db);
+
+    res.status(201).json({ success: true, document: doc });
+  }
+);
 
 // 5. Clinic Profile API
-app.get("/api/clinics/me", (_req: Request, res: Response) => {
-  res.json(clinicProfile);
+app.get("/api/clinics/me", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
+  const clinic = db.clinics.find((c) => c.id === req.auth!.clinicId);
+  if (!clinic) {
+    res.status(404).json({ error: "Clinic profile not found" });
+    return;
+  }
+  res.json(clinic);
 });
 
-app.patch("/api/clinics/me", (req: Request, res: Response) => {
-  clinicProfile = {
-    ...clinicProfile,
-    ...req.body
-  };
-  res.json(clinicProfile);
+app.patch("/api/clinics/me", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
+  const index = db.clinics.findIndex((c) => c.id === req.auth!.clinicId);
+  if (index === -1) {
+    res.status(404).json({ error: "Clinic profile not found" });
+    return;
+  }
+
+  const current = db.clinics[index];
+  const body = req.body as Partial<ClinicRecord>;
+  const updated: ClinicRecord = { ...current };
+
+  if (typeof body.name === "string" && body.name.trim()) updated.name = body.name.trim();
+  if (typeof body.location === "string" && body.location.trim()) updated.location = body.location.trim();
+  if (typeof body.phone === "string" && body.phone.trim()) updated.phone = body.phone.trim();
+  if (typeof body.email === "string") updated.email = body.email.trim();
+  if (typeof body.kmpdc === "string" && body.kmpdc.trim()) updated.kmpdc = body.kmpdc.trim().toUpperCase();
+  if (typeof body.chairs === "string" && body.chairs.trim()) updated.chairs = body.chairs.trim();
+  if (Array.isArray(body.equipment)) {
+    updated.equipment = body.equipment.filter((e): e is string => typeof e === "string" && e.trim().length > 0);
+  }
+
+  db.clinics[index] = updated;
+  saveDb(db);
+  res.json(updated);
 });
 
 // 6. Offers API (Reverse-Recruitment Handshakes)
-app.get("/api/offers", (req: Request, res: Response) => {
-  const { dentistId, status } = req.query;
-  let results = [...offersDb];
+app.get("/api/offers", requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const auth = req.auth!;
+  const { status } = req.query;
 
-  if (dentistId) {
-    results = results.filter(o => o.dentistId === dentistId);
-  }
+  let results = db.offers.filter((o) =>
+    auth.role === "dentist" ? o.dentistId === auth.dentistId : o.clinicId === auth.clinicId
+  );
 
   if (status) {
-    results = results.filter(o => o.status.toLowerCase() === String(status).toLowerCase());
+    results = results.filter((o) => o.status.toLowerCase() === String(status).toLowerCase());
   }
 
   res.json({
     total: results.length,
-    offers: results
+    offers: results.map(serializeOffer),
   });
 });
 
-app.get("/api/offers/:id", (req: Request, res: Response) => {
-  const offer = offersDb.find(o => o.id === req.params.id);
+app.get("/api/offers/:id", requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const auth = req.auth!;
+  const offer = db.offers.find((o) => o.id === req.params.id);
   if (!offer) {
-    return res.status(404).json({ error: "Offer not found" });
+    res.status(404).json({ error: "Offer not found" });
+    return;
   }
-  res.json(offer);
+
+  const isParticipant =
+    (auth.role === "dentist" && offer.dentistId === auth.dentistId) ||
+    (auth.role === "clinic" && offer.clinicId === auth.clinicId);
+  if (!isParticipant) {
+    res.status(403).json({ error: "You do not have permission to view this offer." });
+    return;
+  }
+
+  res.json(serializeOffer(offer));
 });
 
-app.post("/api/offers", (req: Request, res: Response) => {
+app.post("/api/offers", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
+  const auth = req.auth!;
+  const clinic = db.clinics.find((c) => c.id === auth.clinicId);
+  if (!clinic) {
+    res.status(404).json({ error: "Clinic profile not found" });
+    return;
+  }
+
   const {
     dentistId,
-    dentistName,
-    clinicName,
-    clinicLocation,
-    role,
     dates,
-    rate,
     salaryValue,
     positionType,
     selectedDays,
     equipment,
+    clinicLocation,
     additionalNotes,
-    enableEscrow
-  } = req.body;
-
-  if (!dentistId || !rate) {
-    return res.status(400).json({ error: "Missing required offer fields" });
-  }
-
-  const newOffer: OfferRecord = {
-    id: `offer-${Date.now()}`,
-    dentistId,
-    dentistName: dentistName || "Dr. Practitioner",
-    clinicName: clinicName || clinicProfile.name,
-    clinicLocation: clinicLocation || clinicProfile.location,
-    clinicPhone: clinicProfile.phone,
-    role: role || "Locum",
-    dates: dates || "Flexible",
-    rate: rate,
-    salaryValue: Number(salaryValue) || 15000,
-    positionType: positionType || "locum",
-    selectedDays: selectedDays || ["Mon", "Tue", "Wed", "Thu", "Fri"],
-    equipment: equipment || ["Digital X-Ray (RVG)", "Class B Autoclave"],
-    timeAgo: "Just now",
-    status: "Pending",
-    additionalNotes: additionalNotes || "",
-    escrowStatus: enableEscrow ? "Holding" : "None",
-    escrowAmount: enableEscrow ? Number(salaryValue) || 15000 : 0,
-    createdAt: new Date().toISOString()
+    enableEscrow,
+    mpesaCheckoutRequestId,
+  } = req.body as {
+    dentistId?: string;
+    dates?: string;
+    salaryValue?: number;
+    positionType?: string;
+    selectedDays?: string[];
+    equipment?: string[];
+    clinicLocation?: string;
+    additionalNotes?: string;
+    enableEscrow?: boolean;
+    mpesaCheckoutRequestId?: string;
   };
 
-  offersDb.unshift(newOffer);
+  if (!dentistId) {
+    res.status(400).json({ error: "Target dentistId is required." });
+    return;
+  }
 
-  console.log(`[DentMatch KE] Offer created for ${newOffer.dentistName} from ${newOffer.clinicName}`);
+  const dentist = db.dentists.find((d) => d.id === dentistId);
+  if (!dentist) {
+    res.status(404).json({ error: "Target dentist not found." });
+    return;
+  }
+
+  const numericSalary = Number(salaryValue);
+  if (!Number.isFinite(numericSalary) || numericSalary < 1000) {
+    res.status(400).json({ error: "Offered compensation must be at least KES 1,000." });
+    return;
+  }
+
+  const resolvedType: "locum" | "permanent" = positionType === "permanent" ? "permanent" : "locum";
+  const resolvedDates = (dates || "").trim();
+  if (!resolvedDates) {
+    res.status(400).json({ error: "Shift dates or start date are required." });
+    return;
+  }
+
+  let escrowStatus: OfferRecord["escrowStatus"] = "None";
+  let escrowAmount = 0;
+  let mpesaReceiptNumber: string | undefined;
+
+  if (enableEscrow && resolvedType === "locum") {
+    if (mpesaCheckoutRequestId) {
+      const tx = db.mpesaTransactions[mpesaCheckoutRequestId];
+      if (!tx || tx.clinicId !== clinic.id || tx.transactionStatus !== "Completed") {
+        res.status(400).json({ error: "M-Pesa STK transaction not verified as completed." });
+        return;
+      }
+      mpesaReceiptNumber = tx.mpesaReceiptNumber;
+    }
+    escrowStatus = "Holding";
+    escrowAmount = numericSalary;
+  }
+
+  const nowIso = new Date().toISOString();
+  const newOffer: OfferRecord = {
+    id: `offer-${Date.now()}`,
+    dentistId: dentist.id,
+    dentistName: dentist.name,
+    clinicId: clinic.id,
+    clinicName: clinic.name,
+    clinicLocation: (clinicLocation || clinic.location).trim(),
+    clinicPhone: clinic.phone,
+    role: resolvedType === "locum" ? "Locum" : "Permanent",
+    dates: resolvedDates,
+    rate:
+      resolvedType === "locum"
+        ? `KES ${numericSalary.toLocaleString()} / day`
+        : `KES ${numericSalary.toLocaleString()} / month`,
+    salaryValue: numericSalary,
+    positionType: resolvedType,
+    selectedDays: Array.isArray(selectedDays) && selectedDays.length > 0 ? selectedDays : ["Mon", "Tue", "Wed", "Thu", "Fri"],
+    equipment: Array.isArray(equipment) ? equipment : [],
+    timeAgo: "Just now",
+    status: "Pending",
+    additionalNotes: (additionalNotes || "").trim(),
+    escrowStatus,
+    escrowAmount,
+    mpesaCheckoutRequestId,
+    mpesaReceiptNumber,
+    createdAt: nowIso,
+  };
+
+  db.offers.unshift(newOffer);
+  saveDb(db);
 
   res.status(201).json({
     success: true,
-    offer: newOffer,
+    offer: serializeOffer(newOffer),
     whatsappNotificationSent: true,
-    message: `Offer dispatched directly to ${newOffer.dentistName} via WhatsApp & SMS.`
+    message: `Offer dispatched directly to ${newOffer.dentistName} via WhatsApp & SMS.`,
   });
 });
 
-app.patch("/api/offers/:id/status", (req: Request, res: Response) => {
-  const { id } = req.params;
-  const { status } = req.body;
-
-  const index = offersDb.findIndex(o => o.id === id);
+app.patch("/api/offers/:id", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
+  const index = db.offers.findIndex((o) => o.id === req.params.id);
   if (index === -1) {
-    return res.status(404).json({ error: "Offer not found" });
+    res.status(404).json({ error: "Offer not found" });
+    return;
+  }
+  const existing = db.offers[index];
+  if (existing.clinicId !== req.auth!.clinicId) {
+    res.status(403).json({ error: "You can only edit offers created by your clinic." });
+    return;
+  }
+  if (existing.status === "Accepted" || existing.status === "Declined") {
+    res.status(400).json({ error: `Cannot edit an offer that is already ${existing.status}.` });
+    return;
   }
 
-  offersDb[index].status = status;
-  if (status === "Accepted" && offersDb[index].escrowStatus === "Holding") {
-    offersDb[index].escrowStatus = "Released";
-  }
-
-  res.json({
-    success: true,
-    offer: offersDb[index]
-  });
-});
-
-app.post("/api/offers/:id/counter", (req: Request, res: Response) => {
-  const { id } = req.params;
-  const { proposedRate, proposedDays, note } = req.body;
-
-  const index = offersDb.findIndex(o => o.id === id);
-  if (index === -1) {
-    return res.status(404).json({ error: "Offer not found" });
-  }
-
-  offersDb[index].status = "Countered";
-  offersDb[index].counterOffer = {
-    proposedRate: proposedRate || offersDb[index].rate,
-    proposedDays: proposedDays || offersDb[index].selectedDays,
-    note: note || "Counter proposal submitted",
-    timestamp: new Date().toISOString()
+  const { salaryValue, dates, additionalNotes } = req.body as {
+    salaryValue?: number;
+    dates?: string;
+    additionalNotes?: string;
   };
 
+  if (salaryValue !== undefined) {
+    const numeric = Number(salaryValue);
+    if (!Number.isFinite(numeric) || numeric < 1000) {
+      res.status(400).json({ error: "Salary must be at least KES 1,000." });
+      return;
+    }
+    existing.salaryValue = numeric;
+    existing.rate =
+      existing.positionType === "locum"
+        ? `KES ${numeric.toLocaleString()} / day`
+        : `KES ${numeric.toLocaleString()} / month`;
+    if (existing.escrowStatus === "Holding") {
+      existing.escrowAmount = numeric;
+    }
+  }
+  if (typeof dates === "string" && dates.trim()) {
+    existing.dates = dates.trim();
+  }
+  if (typeof additionalNotes === "string") {
+    existing.additionalNotes = additionalNotes.trim();
+  }
+  if (existing.status === "Countered") {
+    existing.status = "Pending";
+  }
+
+  saveDb(db);
+  res.json({ success: true, offer: serializeOffer(existing) });
+});
+
+app.delete("/api/offers/:id", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
+  const index = db.offers.findIndex((o) => o.id === req.params.id);
+  if (index === -1) {
+    res.status(404).json({ error: "Offer not found" });
+    return;
+  }
+  if (db.offers[index].clinicId !== req.auth!.clinicId) {
+    res.status(403).json({ error: "You can only delete offers created by your clinic." });
+    return;
+  }
+  db.offers.splice(index, 1);
+  saveDb(db);
+  res.json({ success: true });
+});
+
+app.patch("/api/offers/:id/status", requireAuth, requireRole("dentist"), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const { status } = req.body as { status?: string };
+
+  if (status !== "Accepted" && status !== "Declined") {
+    res.status(400).json({ error: "Status must be either 'Accepted' or 'Declined'." });
+    return;
+  }
+
+  const index = db.offers.findIndex((o) => o.id === id);
+  if (index === -1) {
+    res.status(404).json({ error: "Offer not found" });
+    return;
+  }
+
+  const offer = db.offers[index];
+  if (offer.dentistId !== req.auth!.dentistId) {
+    res.status(403).json({ error: "Only the recipient practitioner can respond to this offer." });
+    return;
+  }
+
+  offer.status = status;
+  // Escrow remains Holding when Accepted (released after shift completion); refunds on Decline.
+  if (status === "Declined" && offer.escrowStatus === "Holding") {
+    offer.escrowStatus = "Refunded";
+  }
+
+  saveDb(db);
   res.json({
     success: true,
-    offer: offersDb[index],
-    message: "Counter offer submitted. Clinic has been notified."
+    offer: serializeOffer(offer),
+  });
+});
+
+app.post("/api/offers/:id/release-escrow", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
+  const index = db.offers.findIndex((o) => o.id === req.params.id);
+  if (index === -1) {
+    res.status(404).json({ error: "Offer not found" });
+    return;
+  }
+
+  const offer = db.offers[index];
+  if (offer.clinicId !== req.auth!.clinicId) {
+    res.status(403).json({ error: "Only the issuing clinic can release escrow funds." });
+    return;
+  }
+  if (offer.status !== "Accepted" || offer.escrowStatus !== "Holding") {
+    res.status(400).json({ error: "Escrow can only be released for accepted offers currently holding funds." });
+    return;
+  }
+
+  offer.escrowStatus = "Released";
+  saveDb(db);
+  res.json({ success: true, offer: serializeOffer(offer) });
+});
+
+app.post("/api/offers/:id/counter", requireAuth, requireRole("dentist"), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const { proposedRate, proposedDays, note } = req.body as {
+    proposedRate?: string;
+    proposedDays?: string[];
+    note?: string;
+  };
+
+  const index = db.offers.findIndex((o) => o.id === id);
+  if (index === -1) {
+    res.status(404).json({ error: "Offer not found" });
+    return;
+  }
+
+  const offer = db.offers[index];
+  if (offer.dentistId !== req.auth!.dentistId) {
+    res.status(403).json({ error: "Only the recipient practitioner can counter this offer." });
+    return;
+  }
+  if (offer.status === "Accepted" || offer.status === "Declined") {
+    res.status(400).json({ error: `Cannot counter an offer that is already ${offer.status}.` });
+    return;
+  }
+  if (!proposedRate || !proposedRate.trim()) {
+    res.status(400).json({ error: "Proposed rate is required." });
+    return;
+  }
+
+  offer.status = "Countered";
+  offer.counterOffer = {
+    proposedRate: proposedRate.trim(),
+    proposedDays: Array.isArray(proposedDays) && proposedDays.length > 0 ? proposedDays : offer.selectedDays,
+    note: (note || "Counter proposal submitted").trim(),
+    timestamp: new Date().toISOString(),
+  };
+
+  saveDb(db);
+
+  res.json({
+    success: true,
+    offer: serializeOffer(offer),
+    message: "Counter offer submitted. Clinic has been notified.",
   });
 });
 
 // 7. Safaricom Lipa Na M-Pesa Online (Daraja STK Push Simulation & Escrow)
-app.post("/api/mpesa/stkpush", (req: Request, res: Response) => {
-  const { phone, amount, offerId, description } = req.body;
-  if (!phone || !amount) {
-    return res.status(400).json({ error: "Phone number and amount in KES are required" });
+app.post("/api/mpesa/stkpush", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
+  const { phone, amount, offerId } = req.body as { phone?: string; amount?: number; offerId?: string };
+  if (!phone || amount === undefined) {
+    res.status(400).json({ error: "Phone number and amount in KES are required." });
+    return;
   }
 
   const normalizedPhone = normalizeKenyanPhone(phone);
-  const checkoutId = `ws_CO_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+  if (!isValidKenyanPhone(normalizedPhone)) {
+    res.status(400).json({ error: "Enter a valid Kenyan M-Pesa phone number (+254 7XX / 01XX)." });
+    return;
+  }
 
-  console.log(`[M-PESA Daraja] STK Push initiated to ${normalizedPhone} for KES ${amount}`);
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount < 1) {
+    res.status(400).json({ error: "Amount must be a positive number in KES." });
+    return;
+  }
 
-  // In Kenyan production, this invokes https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest
-  return res.json({
-    MerchantRequestID: `MR_${Date.now()}`,
+  const checkoutId = `ws_CO_${Date.now()}_${crypto.randomInt(10000, 99999)}`;
+  const merchantRequestId = `MR_${Date.now()}`;
+
+  db.mpesaTransactions[checkoutId] = {
+    checkoutRequestId: checkoutId,
+    merchantRequestId,
+    clinicId: req.auth!.clinicId!,
+    phone: normalizedPhone,
+    amount: numericAmount,
+    offerId,
+    transactionStatus: "Pending",
+    createdAt: new Date().toISOString(),
+  };
+  saveDb(db);
+
+  console.log(`[M-PESA Daraja] STK Push initiated to ${normalizedPhone} for KES ${numericAmount}`);
+
+  res.json({
+    MerchantRequestID: merchantRequestId,
     CheckoutRequestID: checkoutId,
     ResponseCode: "0",
     ResponseDescription: "Success. Request accepted for processing",
-    CustomerMessage: `Success. An STK push of KES ${Number(amount).toLocaleString()} has been sent to ${normalizedPhone}. Enter M-Pesa PIN on your phone to complete.`,
-    amount: Number(amount),
+    CustomerMessage: `Success. An STK push of KES ${numericAmount.toLocaleString()} has been sent to ${normalizedPhone}. Enter M-Pesa PIN on your phone to complete.`,
+    amount: numericAmount,
     phone: normalizedPhone,
-    offerId
+    offerId,
   });
 });
 
-app.get("/api/mpesa/query/:checkoutRequestId", (req: Request, res: Response) => {
+app.get("/api/mpesa/query/:checkoutRequestId", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
+  const tx = db.mpesaTransactions[req.params.checkoutRequestId];
+  if (!tx) {
+    res.status(404).json({ error: "M-Pesa checkout request not found." });
+    return;
+  }
+  if (tx.clinicId !== req.auth!.clinicId) {
+    res.status(403).json({ error: "Forbidden transaction query." });
+    return;
+  }
+
+  // In simulation mode (no live Daraja credentials), complete pending transaction on query
+  if (tx.transactionStatus === "Pending" && !process.env.SAFARICOM_CONSUMER_KEY) {
+    tx.transactionStatus = "Completed";
+    tx.mpesaReceiptNumber = `SLK${crypto.randomInt(10000000, 99999999)}`;
+    saveDb(db);
+  }
+
   res.json({
     ResponseCode: "0",
     ResponseDescription: "The service request has been accepted successfully",
-    MerchantRequestID: `MR_CHECK`,
-    CheckoutRequestID: req.params.checkoutRequestId,
-    ResultCode: "0",
-    ResultDesc: "The service request is processed successfully.",
-    transactionStatus: "Completed",
-    mpesaReceiptNumber: `SLK${Math.floor(10000000 + Math.random() * 90000000)}`
+    MerchantRequestID: tx.merchantRequestId,
+    CheckoutRequestID: tx.checkoutRequestId,
+    ResultCode: tx.transactionStatus === "Completed" ? "0" : "1032",
+    ResultDesc:
+      tx.transactionStatus === "Completed"
+        ? "The service request is processed successfully."
+        : "Pending customer confirmation.",
+    transactionStatus: tx.transactionStatus,
+    mpesaReceiptNumber: tx.mpesaReceiptNumber,
+    amount: tx.amount,
   });
 });
 
-// 8. Market Rates Analytics (Nairobi & Kenyan Counties Dental Benchmarks)
+app.post("/api/mpesa/callback", (req: Request, res: Response) => {
+  const stkCallback = req.body?.Body?.stkCallback as
+    | { CheckoutRequestID?: string; ResultCode?: number; CallbackMetadata?: { Item?: Array<{ Name: string; Value?: unknown }> } }
+    | undefined;
+
+  if (!stkCallback?.CheckoutRequestID) {
+    res.status(400).json({ error: "Invalid Daraja callback payload." });
+    return;
+  }
+
+  const tx = db.mpesaTransactions[stkCallback.CheckoutRequestID];
+  if (tx) {
+    if (stkCallback.ResultCode === 0) {
+      const receiptItem = stkCallback.CallbackMetadata?.Item?.find((i) => i.Name === "MpesaReceiptNumber");
+      tx.transactionStatus = "Completed";
+      tx.mpesaReceiptNumber = String(receiptItem?.Value || `SLK${crypto.randomInt(10000000, 99999999)}`);
+    } else {
+      tx.transactionStatus = "Failed";
+    }
+    saveDb(db);
+  }
+
+  res.json({ ResultCode: 0, ResultDesc: "Callback received" });
+});
+
+// 8. Market Rates Analytics
 app.get("/api/analytics/rates", (_req: Request, res: Response) => {
   res.json({
     benchmarks: [
@@ -736,33 +1531,30 @@ app.get("/api/analytics/rates", (_req: Request, res: Response) => {
       { county: "Mombasa (Nyali / CBD)", locumDailyMedian: 13500, permanentMonthlyMedian: 210000, demandIndex: "Medium" },
       { county: "Kisumu (Milimani / CBD)", locumDailyMedian: 12500, permanentMonthlyMedian: 195000, demandIndex: "Medium" },
       { county: "Nakuru", locumDailyMedian: 12000, permanentMonthlyMedian: 180000, demandIndex: "Medium" },
-      { county: "Eldoret (Uasin Gishu)", locumDailyMedian: 13000, permanentMonthlyMedian: 200000, demandIndex: "High" }
+      { county: "Eldoret (Uasin Gishu)", locumDailyMedian: 13000, permanentMonthlyMedian: 200000, demandIndex: "High" },
     ],
-    verifiedPractitionersCount: dentistsDb.length,
-    activeOffersCount: offersDb.length,
-    averageTimeToMatchHours: 3.5
+    verifiedPractitionersCount: db.dentists.filter((d) => d.isVerified).length,
+    activeOffersCount: db.offers.filter((o) => o.status === "Pending" || o.status === "Countered").length,
+    averageTimeToMatchHours: 3.5,
   });
 });
 
 // ----------------------------------------------------
 // API 404 & ERROR HANDLING
 // ----------------------------------------------------
-
-// Explicit 404 handler for unknown /api routes (prevents leaking SPA index.html to API clients)
 app.all("/api/*", (req: Request, res: Response) => {
   res.status(404).json({
     error: "API endpoint not found",
     method: req.method,
-    path: req.path
+    path: req.path,
   });
 });
 
-// Global production error handling middleware
 app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
   console.error("[DentMatch Server Error]:", err);
   res.status(err.status || 500).json({
     error: err.message || "Internal Server Error",
-    status: err.status || 500
+    status: err.status || 500,
   });
 });
 
@@ -773,21 +1565,23 @@ async function startServer() {
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: "spa"
+      appType: "spa",
     });
     app.use(vite.middlewares);
   } else {
     const possiblePaths = [
       path.join(process.cwd(), "dist"),
       path.join(__dirname, "dist"),
-      path.join(__dirname, "..", "dist")
+      path.join(__dirname, "..", "dist"),
     ];
-    const distPath = possiblePaths.find(p => fs.existsSync(p)) || path.join(process.cwd(), "dist");
+    const distPath = possiblePaths.find((p) => fs.existsSync(p)) || path.join(process.cwd(), "dist");
 
-    app.use(express.static(distPath, {
-      maxAge: "1d",
-      index: false
-    }));
+    app.use(
+      express.static(distPath, {
+        maxAge: "1d",
+        index: false,
+      })
+    );
 
     app.get("*", (_req: Request, res: Response) => {
       const indexPath = path.join(distPath, "index.html");

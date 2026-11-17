@@ -1,59 +1,234 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --color-surface: #f7f9fc;
-  --color-primary: #003178;
-  --color-on-primary: #ffffff;
-  --color-primary-container: #0d47a1;
-  --color-on-primary-container: #a1bbff;
-  --color-secondary: #006a60;
+/*
+ * DentMatch KE Design System Tokens
+ * Grayscale Base: #111111 / #6B7280 / #E5E7EB / #FFFFFF
+ * Accent: Electric Blue #2563EB
+ */
+:root {
+  color-scheme: light;
+
+  /* 60% Primary Canvas & Structural Grayscale */
+  --dm-surface: #ffffff;
+  --dm-surface-card: #ffffff;
+  --dm-surface-subtle: #f9fafb;
+  --dm-surface-muted: #f3f4f6;
+  --dm-surface-hover: #e5e7eb;
+  --dm-surface-strong: #d1d5db;
+
+  /* Ink */
+  --dm-ink: #111111;
+  --dm-ink-muted: #6b7280;
+  --dm-ink-subtle: #6b7280;
+
+  /* Hairline & Input Borders */
+  --dm-border: #e5e7eb;
+  --dm-border-strong: #d1d5db;
+
+  /* 10% Electric Blue Accent */
+  --dm-primary: #2563eb;
+  --dm-primary-hover: #1d4ed8;
+  --dm-on-primary: #ffffff;
+  --dm-primary-ink: #2563eb;
+  --dm-primary-container: #eff6ff;
+  --dm-on-primary-container: #1d4ed8;
+
+  /* Inverse Surface (CTA Band / Highlight Cards) */
+  --dm-inverse-surface: #111111;
+  --dm-inverse-on-surface: #ffffff;
+
+  /* Clinical & Escrow Semantic Status */
+  --dm-verified: #15803d;
+  --dm-verified-bg: #f0fdf4;
+  --dm-verified-border: #bbf7d0;
+  --dm-warning: #b45309;
+  --dm-warning-bg: #fffbeb;
+  --dm-warning-border: #fde68a;
+  --dm-error: #dc2626;
+  --dm-error-bg: #fef2f2;
+  --dm-error-border: #fecaca;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* 60% Deep Obsidian Canvas & Structural Surfaces */
+  --dm-surface: #111111;
+  --dm-surface-card: #161618;
+  --dm-surface-subtle: #18181b;
+  --dm-surface-muted: #1f1f23;
+  --dm-surface-hover: #27272a;
+  --dm-surface-strong: #3f3f46;
+
+  /* Ink */
+  --dm-ink: #ffffff;
+  --dm-ink-muted: #9ca3af;
+  --dm-ink-subtle: #6b7280;
+
+  /* Hairline & Input Borders */
+  --dm-border: #27272a;
+  --dm-border-strong: #3f3f46;
+
+  /* 10% Electric Blue Accent (Accessible Ink on Dark) */
+  --dm-primary: #2563eb;
+  --dm-primary-hover: #3b82f6;
+  --dm-on-primary: #ffffff;
+  --dm-primary-ink: #60a5fa;
+  --dm-primary-container: #172554;
+  --dm-on-primary-container: #93c5fd;
+
+  /* Inverse / Grounded Section */
+  --dm-inverse-surface: #18181b;
+  --dm-inverse-on-surface: #ffffff;
+
+  /* Clinical & Escrow Semantic Status */
+  --dm-verified: #4ade80;
+  --dm-verified-bg: #052e16;
+  --dm-verified-border: #166534;
+  --dm-warning: #fbbf24;
+  --dm-warning-bg: #451a03;
+  --dm-warning-border: #92400e;
+  --dm-error: #f87171;
+  --dm-error-bg: #450a0a;
+  --dm-error-border: #991b1b;
+}
+
+@theme inline {
+  --color-background: var(--dm-surface);
+  --color-surface: var(--dm-surface);
+  --color-surface-card: var(--dm-surface-card);
+  --color-surface-subtle: var(--dm-surface-subtle);
+  --color-surface-muted: var(--dm-surface-muted);
+  --color-surface-hover: var(--dm-surface-hover);
+  --color-surface-container-lowest: var(--dm-surface-card);
+  --color-surface-container-low: var(--dm-surface-subtle);
+  --color-surface-container: var(--dm-surface-muted);
+  --color-surface-container-high: var(--dm-surface-hover);
+  --color-surface-container-highest: var(--dm-surface-strong);
+  --color-surface-variant: var(--dm-surface-hover);
+
+  --color-ink: var(--dm-ink);
+  --color-ink-muted: var(--dm-ink-muted);
+  --color-ink-subtle: var(--dm-ink-subtle);
+  --color-on-surface: var(--dm-ink);
+  --color-on-surface-variant: var(--dm-ink-muted);
+
+  --color-outline: var(--dm-border-strong);
+  --color-outline-variant: var(--dm-border);
+
+  --color-primary: var(--dm-primary);
+  --color-primary-hover: var(--dm-primary-hover);
+  --color-on-primary: var(--dm-on-primary);
+  --color-primary-ink: var(--dm-primary-ink);
+  --color-primary-container: var(--dm-primary-container);
+  --color-on-primary-container: var(--dm-on-primary-container);
+  --color-primary-fixed: var(--dm-primary-container);
+  --color-primary-fixed-dim: var(--dm-primary-ink);
+
+  --color-secondary: var(--dm-verified);
   --color-on-secondary: #ffffff;
-  --color-secondary-container: #85f6e5;
-  --color-on-secondary-container: #007166;
-  --color-tertiary: #661900;
-  --color-on-tertiary: #ffffff;
-  --color-tertiary-container: #8e2600;
-  --color-on-tertiary-container: #ffa68b;
-  --color-error: #ba1a1a;
+  --color-secondary-container: var(--dm-verified-bg);
+  --color-on-secondary-container: var(--dm-verified);
+  --color-secondary-border: var(--dm-verified-border);
+  --color-secondary-fixed: var(--dm-verified-bg);
+  --color-secondary-fixed-dim: var(--dm-verified);
+
+  --color-warning: var(--dm-warning);
+  --color-warning-container: var(--dm-warning-bg);
+  --color-warning-border: var(--dm-warning-border);
+
+  --color-error: var(--dm-error);
   --color-on-error: #ffffff;
-  --color-outline: #737783;
-  --color-outline-variant: #c3c6d4;
-  --color-surface-container: #eceef1;
-  --color-surface-container-low: #f2f4f7;
-  --color-surface-container-lowest: #ffffff;
-  --color-surface-container-high: #e6e8eb;
-  --color-surface-container-highest: #e0e3e6;
-  --color-surface-variant: #e0e3e6;
-  --color-on-surface: #191c1e;
-  --color-on-surface-variant: #434652;
-  --color-inverse-surface: #2d3133;
-  --color-inverse-on-surface: #eff1f4;
-  --color-primary-fixed: #d9e2ff;
-  --color-primary-fixed-dim: #b0c6ff;
-  --color-on-primary-fixed-variant: #00429c;
-  --color-secondary-fixed: #85f6e5;
-  --color-secondary-fixed-dim: #67d9c9;
-  --color-tertiary-fixed: #ffdbd0;
-  --color-tertiary-fixed-dim: #ffb59f;
-  --color-on-tertiary-fixed-variant: #852300;
+  --color-error-container: var(--dm-error-bg);
+  --color-on-error-container: var(--dm-error);
+  --color-error-border: var(--dm-error-border);
+
+  --color-inverse-surface: var(--dm-inverse-surface);
+  --color-inverse-on-surface: var(--dm-inverse-on-surface);
+
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   --spacing-margin-mobile: 16px;
   --spacing-pb-safe: env(safe-area-inset-bottom);
 }
 
-.text-body-lg { font-size: 16px; line-height: 24px; font-weight: 400; }
-.text-display-lg { font-size: 36px; line-height: 44px; font-weight: 700; }
-.text-display-lg-mobile { font-size: 30px; line-height: 38px; font-weight: 700; }
-.text-headline-lg-mobile { font-size: 24px; line-height: 32px; font-weight: 600; }
-.text-headline-md { font-size: 22px; line-height: 28px; font-weight: 600; }
-.text-headline-lg { font-size: 28px; line-height: 36px; font-weight: 600; }
-.text-body-md { font-size: 14px; line-height: 20px; font-weight: 400; }
-.text-label-md { font-size: 12px; line-height: 16px; letter-spacing: 0.02em; font-weight: 500; }
-.text-headline-sm { font-size: 18px; line-height: 24px; font-weight: 600; }
+/* Typography Hierarchy */
+.text-display-lg {
+  font-family: var(--font-display);
+  font-size: clamp(2.125rem, 4vw, 3.25rem);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+.text-display-lg-mobile {
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 36px;
+  letter-spacing: -0.025em;
+  font-weight: 800;
+}
+.text-headline-lg {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+.text-headline-md {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+.text-headline-sm {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+}
+.text-body-lg {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+}
+.text-body-md {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+.text-label-md {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  font-weight: 600;
+}
 
-.font-body-lg, .font-body-md, .font-label-md { font-family: 'Inter', sans-serif; }
-.font-display-lg, .font-display-lg-mobile, .font-headline-lg-mobile, .font-headline-md, .font-headline-lg, .font-headline-sm { font-family: 'Manrope', sans-serif; }
+.font-display-lg,
+.font-display-lg-mobile,
+.font-headline-lg-mobile,
+.font-headline-md,
+.font-headline-lg,
+.font-headline-sm {
+  font-family: var(--font-display);
+}
+.font-body-lg,
+.font-body-md,
+.font-label-md {
+  font-family: var(--font-sans);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
 
 .material-symbols-outlined {
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
@@ -66,25 +241,49 @@
   direction: ltr;
 }
 
+html {
+  background-color: var(--dm-surface);
+  color: var(--dm-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dark body {
+  letter-spacing: 0.004em;
+}
+
 body {
   min-height: max(884px, 100dvh);
-  background-color: var(--color-surface);
+  background-color: var(--dm-surface);
+  color: var(--dm-ink);
+  font-family: var(--font-sans);
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-.auth-bg-gradient {
-  background: radial-gradient(circle at top right, #d9e2ff 0%, #f7f9fc 40%);
+/* Subtle Electric Blue Radial Halo for Landing Hero */
+.hero-surface {
+  background-color: var(--dm-surface);
+  background-image: radial-gradient(
+    ellipse 70% 55% at 85% 0%,
+    rgba(37, 99, 235, 0.08) 0%,
+    transparent 70%
+  );
 }
 
-.hero-gradient {
-  background: radial-gradient(circle at top right, #d9e2ff 0%, #f7f9fc 100%);
+.dark .hero-surface {
+  background-image: radial-gradient(
+    ellipse 70% 55% at 85% 0%,
+    rgba(37, 99, 235, 0.16) 0%,
+    transparent 70%
+  );
 }
 
-.offer-card-gradient {
-  background: linear-gradient(135deg, #ffffff 0%, #f7f9fc 100%);
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
-
-.form-shadow {
-  box-shadow: 0px 2px 8px rgba(13, 71, 161, 0.05);
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -94,6 +293,17 @@ body {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #e0e3e6;
+  background: var(--dm-border-strong);
   border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

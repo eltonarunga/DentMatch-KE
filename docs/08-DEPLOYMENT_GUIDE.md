@@ -78,12 +78,14 @@ fly deploy
 | :--- | :--- | :--- | :--- |
 | `PORT` | Yes | HTTP port to bind | `3000` or `8080` |
 | `NODE_ENV` | Yes | Node environment | `production` |
+| `SESSION_SECRET` | Recommended | HMAC-SHA256 signing secret (>=16 chars) | `replace-with-strong-secret` |
+| `ALLOW_DEMO_OTP` | Optional | Enables demo OTP `7788` when Africa's Talking is unconfigured | `true` or `false` |
 | `APP_URL` | Recommended | Canonical domain | `https://dentmatch.co.ke` |
 | `SAFARICOM_PASSKEY` | Optional | M-Pesa Daraja Passkey | `bfb279f9aa...` |
 | `SAFARICOM_SHORTCODE` | Optional | Lipa Na M-Pesa Shortcode | `174379` |
 | `AFRICASTALKING_API_KEY` | Optional | SMS gateway credentials | `sandbox_key` |
 
-*Note: In the absence of live Safaricom / Africa's Talking API keys, DentMatch KE automatically runs in verified simulation mode with test OTP (`7788`) and simulated Daraja STK Push.*
+*Note: In the absence of live Safaricom / Africa's Talking API keys (and unless `ALLOW_DEMO_OTP=false`), DentMatch KE runs in simulation mode with test OTP (`7788`) and simulated Daraja STK Push. Runtime data persists to `.data/db.json`.*
 
 ---
 
@@ -100,8 +102,9 @@ curl https://your-domain.co.ke/api/health
 {
   "status": "ok",
   "service": "DentMatch KE API",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "environment": "production",
+  "demoOtpMode": true,
   "uptimeSeconds": 8420,
   "system": {
     "nodeVersion": "v20.18.0",
@@ -111,7 +114,9 @@ curl https://your-domain.co.ke/api/health
   },
   "database": {
     "status": "connected",
+    "storage": "json-file",
     "dentistsCount": 4,
+    "clinicsCount": 1,
     "offersCount": 2,
     "kmpdcRegistryCount": 5
   }

@@ -1,28 +1,26 @@
 # DentMatch KE: Implemented Screen & Route Reference
 
 ## 1. Landing & Authentication
-- **`/` (Landing Page)**: Dual-sided reverse recruitment platform introduction. Live marketplace stats (KMPDC verified counts, average match times, county coverage), value proposition for dentists and clinics, and interactive entry points.
-- **`/login` (Phone OTP Authentication)**: Kenyan mobile-first authentication (+254 / 07XX / 01XX). Triggers SMS/WhatsApp OTP code (test code: `7788` or `1234`). Role selector between Dentist and Dental Clinic.
+- **`/` (Landing Page)**: Dual-sided reverse recruitment platform introduction, value proposition for dentists and clinics, sample practitioner preview card, and entry points to dentist/clinic login.
+- **`/login` (Phone OTP Authentication)**: Kenyan mobile-first authentication (`+254` / `07XX` / `01XX`). Triggers SMS/WhatsApp OTP (`7788` in demo mode when `AFRICASTALKING_API_KEY` is unset). Issues signed bearer session tokens and routes new dentists to `/onboarding`, returning dentists to `/dashboard`, and clinics to `/browse`.
 
-## 2. Supply Side: Dentist Experience
+## 2. Supply Side: Dentist Experience (`ProtectedRoute` role: `dentist`)
 - **`/onboarding` (Dentist Onboarding Wizard)**:
-  - Step 1: KMPDC license lookup against live official registry (`A4930`, `B8304`, `C5921`), specialty selector, and years of clinical practice.
-  - Step 2: Rate expectations (daily locum rate & permanent monthly salary in KES), retention certificate drag-and-drop uploader.
-  - Step 3: Profile activation and active locum toggle.
-- **`/dashboard` (Dentist Dashboard)**: Real-time received binding offers, status breakdown (Pending, Accepted, Countered), market rate benchmarks by Kenyan county, and quick-action response buttons (Accept, Counter-Offer, WhatsApp chat).
-- **`/review-offer?offerId=:id` (Offer Review & Counter Negotiation)**: Dedicated contract review page showing clinic facilities, chairside assistant availability, equipment list, proposed dates and compensation. Allows accepting (generates WhatsApp direct link) or submitting counter-rate proposals.
-- **`/profile/dentist`**: Detailed clinical CV view featuring KMPDC registration badge, education, clinical history, equipment proficiency, and contact visibility controls.
+  - Step 1: Legal name, practice location, KMPDC license lookup (`A4930`, `B8304`, `C5921`, `D1042`, `E7719`), primary specialty selector, and years of clinical practice.
+  - Step 2: Rate expectations (daily locum rate & permanent monthly salary in KES) and retention certificate upload (`POST /api/dentists/:id/documents`).
+  - Step 3: Profile summary and controlled marketplace visibility toggle (`isVisible`).
+- **`/dashboard` (Dentist Dashboard)**: Authenticated view of received binding offers, status badges (`Pending`, `Countered`, `Accepted`, `Declined`), escrow status, and quick links to review offers.
+- **`/dentist/dashboard`**: Redirects cleanly to `/dashboard`.
+- **`/review-offer?offerId=:id` (Offer Review & Counter Negotiation)**: Displays clinic details, equipment list, proposed dates, compensation, and escrow status. Supports Accepting (reveals WhatsApp coordination link), Declining (refunds held escrow), or submitting a Counter-Offer.
+- **`/profile/dentist`**: Authenticated practitioner profile editor, compensation preferences editor, uploaded credential documents list, and session logout.
 
-## 3. Demand Side: Dental Clinic Experience
-- **`/browse` (Verified Talent Browser)**: Filterable dentist directory by Specialty (Orthodontics, Oral Surgery, Pediatric, Periodontics, etc.), Location/County (Nairobi, Mombasa, Kisumu, Nakuru, Eldoret), Minimum Experience, and Daily Locum Rates.
+## 3. Demand Side: Dental Clinic Experience (`ProtectedRoute` role: `clinic`)
+- **`/browse` (Verified Talent Browser)**: Filterable dentist directory by Specialty, Location/County, and keyword search (name, KMPDC license, equipment), plus Kenyan market rate benchmarks and accessible CV modal.
 - **`/send-offer?dentistId=:id` (Reverse-Recruitment Offer Builder)**:
-  - Role selection (Locum per day vs. Permanent per month).
-  - Compensation in KES with real-time Nairobi market benchmarks.
-  - Clinical equipment checklist (RVG, CBCT, Rotary Endo, Class B Autoclave).
-  - Safaricom Lipa Na M-Pesa STK Push escrow guarantee checkout.
-  - Direct WhatsApp alert generation to the doctor.
-- **`/profile/clinic` (Clinic Operations Profile)**: Facility equipment specifications, KMPDC facility registration number, physical branch location, and tracking of all sent offers with live escrow status.
+  - Position type (`Locum` per day vs. `Permanent` per month), custom shift/start dates, compensation in KES, working days, clinical equipment checklist, and clinic notes.
+  - Safaricom Lipa Na M-Pesa STK Push checkout (`POST /api/mpesa/stkpush` + `GET /api/mpesa/query/:checkoutRequestId`) holding locum funds in escrow.
+- **`/profile/clinic` (Clinic Operations Profile)**: Facility details editor, KMPDC facility registration, sent offers log with edit/delete actions, post-shift **Release Escrow** action (`POST /api/offers/:id/release-escrow`), CV snapshot viewer, and session logout.
 
 ## 4. Legal & Regulatory Compliance
-- **`/privacy-policy`**: Kenyan Data Protection Act (2019) compliance, medical practitioner anonymity and credential safeguarding.
-- **`/terms`**: KMPDC ethical guidelines compliance, reverse-recruitment terms, and Safaricom Lipa Na M-Pesa escrow rules.
+- **`/privacy-policy`**: Kenyan Data Protection Act (2019) compliance and credential safeguarding.
+- **`/terms`**: KMPDC ethical guidelines compliance and reverse-recruitment terms.

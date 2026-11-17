@@ -4,8 +4,8 @@
   "description": "Kenya's First Reverse-Recruitment Platform for Dental Professionals",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7f9fc",
-  "theme_color": "#003178",
+  "background_color": "#ffffff",
+  "theme_color": "#2563EB",
   "orientation": "portrait-primary",
   "icons": [
     {

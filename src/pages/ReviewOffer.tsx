@@ -1,45 +1,74 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { DataStore, Offer } from '../lib/dataStore';
-import { ApiService } from '../lib/api';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import AppHeader from '../components/AppHeader';
+import { ApiService, type Offer } from '../lib/api';
 
 export default function ReviewOffer() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+
+  const offerId = searchParams.get('offerId') || '';
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+
   const [isAccepting, setIsAccepting] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
   const [isCountering, setIsCountering] = useState(false);
   const [showCounterModal, setShowCounterModal] = useState(false);
   const [counterRate, setCounterRate] = useState('18000');
-  const [counterNote, setCounterNote] = useState('I am available for the requested shift but my standard specialist rate for orthos is KES 18,000.');
-
-  const offerId = searchParams.get('offerId') || 'offer-1';
-  const [offer, setOffer] = useState<Offer>(() => {
-    return DataStore.getOffer(offerId) || DataStore.getOffers()[0];
-  });
+  const [counterNote, setCounterNote] = useState(
+    'I am available for the requested shift with adjusted specialist rate.'
+  );
 
   useEffect(() => {
     async function loadOffer() {
+      setLoading(true);
+      setErrorMsg('');
       try {
-        const res = await fetch(`/api/offers/${offerId}`);
-        if (res.ok) {
-          const data = await res.json();
+        if (offerId) {
+          const data = await ApiService.getOfferById(offerId);
           setOffer(data);
+          setCounterRate(String(Math.round(data.salaryValue * 1.15)));
+        } else {
+          const allOffers = await ApiService.getOffers();
+          if (allOffers.length > 0) {
+            setOffer(allOffers[0]);
+            setCounterRate(String(Math.round(allOffers[0].salaryValue * 1.15)));
+          }
         }
       } catch (err) {
-        console.warn("Using local offer store", err);
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to load offer details.');
+      } finally {
+        setLoading(false);
       }
     }
     loadOffer();
   }, [offerId]);
 
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-surface text-ink">
+        <div className="text-center space-y-2">
+          <span className="material-symbols-outlined animate-spin text-4xl text-primary-ink">progress_activity</span>
+          <p className="text-sm text-ink-muted">Loading contract offer...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!offer) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-surface text-on-surface">
-        <div className="text-center space-y-4 max-w-sm">
-          <span className="material-symbols-outlined text-5xl text-outline">error</span>
-          <h2 className="text-xl font-bold">Offer Not Found</h2>
-          <button onClick={() => navigate('/dashboard')} className="w-full bg-primary text-on-primary py-3 rounded-xl font-bold">
+      <div className="min-h-screen flex items-center justify-center p-6 bg-surface text-ink">
+        <div className="text-center space-y-4 max-w-sm bg-surface-card border border-outline-variant rounded-2xl p-6">
+          <span className="material-symbols-outlined text-4xl text-ink-muted">error</span>
+          <h2 className="text-headline-sm text-ink">Offer Not Found</h2>
+          {errorMsg && <p className="text-xs text-error">{errorMsg}</p>}
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="w-full bg-primary hover:bg-primary-hover text-on-primary min-h-[44px] rounded-xl font-semibold text-sm"
+          >
             Return to Dashboard
           </button>
         </div>
@@ -47,143 +76,184 @@ export default function ReviewOffer() {
     );
   }
 
+  const getWhatsAppConfirmUrl = () => {
+    const clinicDigits = (offer.clinicPhone || '+254700000000').replace(/[^\d]/g, '');
+    const text = `Habari ${offer.clinicName}, this is ${offer.dentistName} (KMPDC Verified). I have formally accepted your clinical ${offer.role.toLowerCase()} offer (${offer.rate}) on DentMatch KE. Let's synchronize patient appointments!`;
+    return `https://wa.me/${clinicDigits}?text=${encodeURIComponent(text)}`;
+  };
+
   const handleAccept = async () => {
     setIsAccepting(true);
-    // 1. Update API
-    await ApiService.updateOfferStatus(offer.id, 'Accepted');
-    // 2. Update local DataStore
-    DataStore.updateOffer(offer.id, { status: 'Accepted' });
-    setOffer(prev => ({ ...prev, status: 'Accepted' }));
-
-    setTimeout(() => {
-      const text = `Habari ${offer.clinicName}, this is Dr. David Omondi (KMPDC Verified). I have formally accepted your clinical locum offer (${offer.rate}) on DentMatch KE. Let's synchronize patient appointments!`;
-      window.open(`https://wa.me/254700000000?text=${encodeURIComponent(text)}`, '_blank');
+    setErrorMsg('');
+    try {
+      const res = await ApiService.updateOfferStatus(offer.id, 'Accepted');
+      setOffer(res.offer);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not accept offer.');
+    } finally {
       setIsAccepting(false);
-      navigate('/dashboard');
-    }, 1000);
+    }
   };
 
   const handleDecline = async () => {
     setIsDeclining(true);
-    await ApiService.updateOfferStatus(offer.id, 'Declined');
-    DataStore.updateOffer(offer.id, { status: 'Declined' });
-    setOffer(prev => ({ ...prev, status: 'Declined' }));
-
-    setTimeout(() => {
+    setErrorMsg('');
+    try {
+      const res = await ApiService.updateOfferStatus(offer.id, 'Declined');
+      setOffer(res.offer);
+      setTimeout(() => navigate('/dashboard'), 600);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not decline offer.');
       setIsDeclining(false);
-      navigate('/dashboard');
-    }, 600);
+    }
   };
 
   const handleCounterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsCountering(true);
-    await ApiService.counterOffer(offer.id, {
-      proposedRate: `KES ${Number(counterRate).toLocaleString()} / day`,
-      proposedDays: offer.selectedDays || ['Mon', 'Tue', 'Wed'],
-      note: counterNote
-    });
+    setErrorMsg('');
+    try {
+      const formattedRate =
+        offer.positionType === 'locum'
+          ? `KES ${Number(counterRate).toLocaleString()} / day`
+          : `KES ${Number(counterRate).toLocaleString()} / month`;
 
-    DataStore.updateOffer(offer.id, {
-      rate: `KES ${Number(counterRate).toLocaleString()} / day (Countered)`,
-      status: 'Pending'
-    });
+      const res = await ApiService.counterOffer(offer.id, {
+        proposedRate: formattedRate,
+        proposedDays: offer.selectedDays || ['Mon', 'Tue', 'Wed'],
+        note: counterNote,
+      });
 
-    setIsCountering(false);
-    setShowCounterModal(false);
-    navigate('/dashboard');
+      setOffer(res.offer);
+      setShowCounterModal(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not submit counter-offer.');
+    } finally {
+      setIsCountering(false);
+    }
   };
 
   return (
-    <div className="bg-background text-on-surface font-body-md min-h-screen pb-24">
-      <header className="bg-surface shadow-sm sticky top-0 w-full z-50 flex justify-between items-center px-4 md:px-8 py-3 border-b border-outline-variant/40">
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={() => navigate('/dashboard')} 
-            className="w-9 h-9 border border-outline-variant rounded-xl flex items-center justify-center hover:bg-surface-container-high transition-colors"
-          >
-            <span className="material-symbols-outlined text-lg">arrow_back</span>
-          </button>
-          <h1 className="font-headline-sm text-base md:text-lg font-bold text-on-surface">Contract Handshake Review</h1>
-        </div>
-        <span className="text-xs font-semibold px-3 py-1 bg-secondary-container text-on-secondary-container rounded-full flex items-center gap-1">
-          <span className="material-symbols-outlined text-xs">verified</span> KMPDC Standard
-        </span>
-      </header>
+    <div className="bg-surface text-ink font-body-md min-h-screen pb-16">
+      <AppHeader
+        homeTo="/dashboard"
+        backTo="/dashboard"
+        backLabel="Back to dashboard"
+        title="Contract Handshake"
+        maxWidthClass="max-w-3xl"
+        rightSlot={
+          <span className="font-mono text-xs font-semibold text-secondary flex items-center gap-1 whitespace-nowrap">
+            <span className="material-symbols-outlined text-[15px]">verified</span>
+            <span className="hidden sm:inline">KMPDC Standard</span>
+          </span>
+        }
+      />
 
       <main className="max-w-3xl mx-auto px-4 py-6 md:py-10">
-        {/* Clinic Header */}
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 mb-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {errorMsg && (
+          <div
+            className="mb-4 p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
+            role="alert"
+          >
+            <span className="material-symbols-outlined text-[18px]">error</span>
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        <div className="bg-surface-card border border-outline-variant rounded-2xl p-5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-14 h-14 rounded-2xl bg-primary-container text-primary flex items-center justify-center shrink-0 border border-primary/20">
-              <span className="material-symbols-outlined text-3xl">domain</span>
+            <div className="w-12 h-12 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-2xl">domain</span>
             </div>
             <div>
-              <div className="flex items-center gap-2 mb-0.5">
-                <h2 className="text-lg font-bold text-on-surface">{offer.clinicName}</h2>
-                <span className="material-symbols-outlined text-secondary text-base" title="Verified Clinic" style={{ fontVariationSettings: "'FILL' 1" }}>verified</span>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-headline-sm text-ink">{offer.clinicName}</h1>
+                <span
+                  className="material-symbols-outlined text-secondary text-[18px]"
+                  title="Verified Clinic"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                >
+                  verified
+                </span>
               </div>
-              <p className="text-xs text-on-surface-variant flex items-center gap-1">
-                <span className="material-symbols-outlined text-sm text-error">location_on</span>
+              <p className="text-xs text-ink-muted flex items-center gap-1 mt-0.5">
+                <span className="material-symbols-outlined text-[15px] text-primary-ink">location_on</span>
                 {offer.clinicLocation}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 bg-tertiary-container/60 text-on-tertiary-container px-3.5 py-1.5 rounded-xl font-bold text-xs self-start sm:self-auto">
-            <span className="material-symbols-outlined text-sm">schedule</span>
-            <span>Active Contract Offer</span>
+          <div className="inline-flex items-center gap-1.5 bg-surface-subtle border border-outline-variant text-ink px-3 py-1.5 rounded-md font-mono font-semibold text-xs self-start sm:self-auto">
+            <span className="material-symbols-outlined text-[15px] text-primary-ink">schedule</span>
+            <span>{offer.status} Offer</span>
           </div>
         </div>
 
-        {/* Offer Details Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 shadow-xs">
-            <h3 className="text-xs uppercase tracking-wider text-on-surface-variant mb-4 font-bold">1. Contract Terms</h3>
-            
+          <div className="bg-surface-card border border-outline-variant rounded-2xl p-5 space-y-4">
+            <h2 className="font-mono text-xs uppercase tracking-wider text-ink-muted">1. Contract Terms</h2>
+
             <div className="space-y-3.5 text-xs">
               <div>
-                <p className="text-on-surface-variant mb-1 font-semibold">Position Role</p>
-                <span className="inline-block px-3 py-1 bg-secondary-container text-on-secondary-container rounded-md font-bold text-xs">
+                <p className="text-ink-muted mb-1">Position Role</p>
+                <span className="inline-block px-2.5 py-1 bg-primary-container text-on-primary-container rounded-md font-mono font-semibold">
                   {offer.role}
                 </span>
               </div>
-              
+
               <div>
-                <p className="text-on-surface-variant mb-1 font-semibold">Planned Shift Schedule</p>
-                <p className="text-sm text-on-surface font-bold">{offer.dates}</p>
-                <p className="text-on-surface-variant mt-0.5">Days: {offer.selectedDays?.join(', ') || 'Mon - Fri'}</p>
+                <p className="text-ink-muted mb-1">Planned Shift Schedule</p>
+                <p className="text-sm text-ink font-semibold">{offer.dates}</p>
+                <p className="text-ink-muted mt-0.5">Days: {offer.selectedDays?.join(', ') || 'Mon - Fri'}</p>
               </div>
 
               <div>
-                <p className="text-on-surface-variant mb-1 font-semibold">Offered Compensation</p>
-                <p className="text-xl text-primary font-bold">{offer.rate}</p>
-                <p className="text-on-surface-variant mt-0.5">Current Status: <strong className="uppercase text-secondary">{offer.status}</strong></p>
+                <p className="text-ink-muted mb-1">Offered Compensation</p>
+                <p className="font-mono tabular-nums text-xl text-primary-ink font-bold">{offer.rate}</p>
+                <p className="text-ink-muted mt-1">
+                  Status: <strong className="font-mono uppercase text-ink">{offer.status}</strong>
+                  {offer.escrowStatus && offer.escrowStatus !== 'None' && (
+                    <span className="ml-2 text-secondary font-semibold">· Escrow: {offer.escrowStatus}</span>
+                  )}
+                </p>
+                {offer.counterOffer && (
+                  <div className="mt-2.5 p-3 rounded-xl bg-primary-container border border-primary/20">
+                    <p className="font-mono font-bold text-on-primary-container">
+                      Your Counter-Offer: {offer.counterOffer.proposedRate}
+                    </p>
+                    <p className="text-ink-muted mt-0.5">{offer.counterOffer.note}</p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-5 shadow-xs">
-            <h3 className="text-xs uppercase tracking-wider text-on-surface-variant mb-4 font-bold">2. Clinical Equipment & Support</h3>
-            
+          <div className="bg-surface-card border border-outline-variant rounded-2xl p-5 space-y-4">
+            <h2 className="font-mono text-xs uppercase tracking-wider text-ink-muted">
+              2. Clinical Equipment & Support
+            </h2>
+
             <div className="space-y-4 text-xs">
               <div>
-                <p className="text-on-surface-variant mb-2 font-semibold">Equipped Facilities</p>
+                <p className="text-ink-muted mb-2">Equipped Facilities</p>
                 <div className="flex flex-wrap gap-1.5">
                   {offer.equipment?.map((eq, i) => (
-                    <span key={i} className="bg-surface-container text-on-surface px-2.5 py-1 rounded-lg font-medium border border-outline-variant/60">
+                    <span
+                      key={i}
+                      className="bg-surface-subtle text-ink px-2.5 py-1 rounded-md font-medium border border-outline-variant"
+                    >
                       {eq}
                     </span>
                   ))}
                 </div>
               </div>
-              
+
               <div>
-                <p className="text-on-surface-variant mb-1 font-semibold">Chairside Dental Assistant</p>
-                <div className="flex items-center gap-2.5 bg-surface-container-low p-2.5 rounded-xl border border-outline-variant/50">
-                  <span className="material-symbols-outlined text-primary text-2xl">group</span>
+                <p className="text-ink-muted mb-1.5">Chairside Dental Assistant</p>
+                <div className="flex items-center gap-2.5 bg-surface-subtle p-3 rounded-xl border border-outline-variant">
+                  <span className="material-symbols-outlined text-primary-ink text-xl">group</span>
                   <div>
-                    <span className="font-bold text-on-surface text-xs block">Certified Nursing Assistant Provided</span>
-                    <span className="text-on-surface-variant text-[11px]">Chairside preparation, sterilization & charting</span>
+                    <span className="font-semibold text-ink text-xs block">Certified Nursing Assistant Provided</span>
+                    <span className="text-ink-muted text-[11px]">Chairside preparation, sterilization & charting</span>
                   </div>
                 </div>
               </div>
@@ -191,110 +261,140 @@ export default function ReviewOffer() {
           </div>
         </div>
 
-        {/* Message from clinic */}
         {offer.additionalNotes && (
-          <div className="bg-primary-container/20 border border-primary/30 rounded-2xl p-4 mb-6 relative">
-            <h3 className="text-xs font-bold text-primary mb-1.5 flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-sm">chat</span>
-              Message from Clinic Medical Director
+          <div className="bg-surface-subtle border border-outline-variant rounded-2xl p-4 mb-6">
+            <h3 className="text-xs font-semibold text-primary-ink mb-1.5 flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[16px]">chat</span>
+              <span>Message from Clinic Medical Director</span>
             </h3>
-            <p className="text-xs text-on-surface leading-relaxed italic">
-              "{offer.additionalNotes}"
-            </p>
+            <p className="text-xs text-ink leading-relaxed italic">"{offer.additionalNotes}"</p>
           </div>
         )}
 
-        {/* Actions */}
-        <div className="flex flex-col sm:flex-row gap-3 items-center border-t border-outline-variant/60 pt-6">
-          <button 
+        {offer.status === 'Accepted' && (
+          <div className="mb-6 p-5 rounded-2xl bg-secondary-container border border-secondary-border flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="font-bold text-sm text-on-secondary-container">Contract Accepted</h3>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Coordinate arrival and patient schedule directly with {offer.clinicName} on WhatsApp.
+              </p>
+            </div>
+            <a
+              href={getWhatsAppConfirmUrl()}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full sm:w-auto px-5 min-h-[44px] bg-[#16A34A] hover:bg-[#15803D] text-white font-semibold rounded-xl flex items-center justify-center gap-2 text-xs transition-colors"
+            >
+              <span className="material-symbols-outlined text-base">chat</span>
+              <span>Open WhatsApp Chat</span>
+            </a>
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row gap-3 items-center border-t border-outline-variant pt-6">
+          <button
             type="button"
-            onClick={handleDecline} 
+            onClick={handleDecline}
             disabled={isDeclining || isAccepting || offer.status === 'Accepted' || offer.status === 'Declined'}
-            className="w-full sm:w-auto px-5 py-3.5 font-bold text-error border border-outline-variant hover:bg-error/10 rounded-xl transition-colors text-xs disabled:opacity-50"
+            className="w-full sm:w-auto px-5 min-h-[48px] font-semibold text-error border border-outline-variant hover:bg-error-container rounded-xl transition-colors text-xs disabled:opacity-50"
           >
-            {isDeclining ? "Processing..." : offer.status === 'Declined' ? "Declined" : "Decline Offer"}
+            {isDeclining ? 'Processing...' : offer.status === 'Declined' ? 'Declined' : 'Decline Offer'}
           </button>
 
           <button
             type="button"
             onClick={() => setShowCounterModal(true)}
             disabled={offer.status === 'Accepted' || offer.status === 'Declined'}
-            className="w-full sm:w-auto px-5 py-3.5 font-bold text-on-surface border border-outline-variant hover:bg-surface-container rounded-xl transition-colors text-xs disabled:opacity-50"
+            className="w-full sm:w-auto px-5 min-h-[48px] font-semibold text-ink border border-outline-variant hover:bg-surface-muted rounded-xl transition-colors text-xs disabled:opacity-50"
           >
             Counter-Offer Rate
           </button>
-          
-          <button 
+
+          <button
             type="button"
-            onClick={handleAccept} 
-            disabled={isAccepting || isDeclining || offer.status === 'Accepted'}
-            className="w-full sm:flex-1 py-3.5 px-6 bg-primary text-on-primary font-bold rounded-xl active:scale-98 hover:bg-primary/90 transition-all flex items-center justify-center gap-2 disabled:opacity-50 text-xs shadow-sm"
+            onClick={handleAccept}
+            disabled={isAccepting || isDeclining || offer.status === 'Accepted' || offer.status === 'Declined'}
+            className="w-full sm:flex-1 min-h-[48px] px-6 bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 text-xs"
           >
             {isAccepting ? (
               <>
                 <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
-                <span>Connecting WhatsApp...</span>
+                <span>Confirming Acceptance...</span>
               </>
             ) : offer.status === 'Accepted' ? (
-              "Contract Accepted ✓"
+              'Contract Accepted'
             ) : (
               <>
                 <span className="material-symbols-outlined text-base">verified</span>
-                <span>Accept & Open WhatsApp Chat</span>
+                <span>Accept Binding Offer</span>
               </>
             )}
           </button>
         </div>
       </main>
 
-      {/* Counter Offer Modal */}
       {showCounterModal && (
-        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4">
-          <div className="bg-surface w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4 border border-outline-variant animate-in fade-in zoom-in-95">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Submit counter offer"
+          className="fixed inset-0 bg-black/70 z-[100] flex items-center justify-center p-4 backdrop-blur-xs"
+        >
+          <div className="bg-surface-card w-full max-w-md rounded-2xl p-6 space-y-4 border border-outline-variant">
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-primary text-base">Submit Counter-Offer</h3>
-              <button onClick={() => setShowCounterModal(false)} className="text-on-surface-variant hover:text-on-surface">
+              <h3 className="text-headline-sm text-ink">Submit Counter-Offer</h3>
+              <button
+                type="button"
+                aria-label="Close counter-offer modal"
+                onClick={() => setShowCounterModal(false)}
+                className="text-ink-muted hover:text-ink min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl hover:bg-surface-muted"
+              >
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
 
             <form onSubmit={handleCounterSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="font-semibold text-on-surface-variant block mb-1">Your Proposed Daily Rate (KES)</label>
+                <label className="font-semibold text-ink-muted block mb-1">
+                  {offer.positionType === 'permanent' ? 'Your Proposed Monthly Salary (KES)' : 'Your Proposed Daily Rate (KES)'}
+                </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-primary">KES</span>
-                  <input 
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono font-bold text-primary-ink">
+                    KES
+                  </span>
+                  <input
                     type="number"
+                    min={1000}
                     value={counterRate}
                     onChange={(e) => setCounterRate(e.target.value)}
-                    className="w-full pl-14 pr-4 py-2.5 bg-surface-container-low border border-outline-variant rounded-xl text-sm font-bold text-on-surface outline-none focus:border-primary"
+                    className="w-full pl-14 pr-4 min-h-[44px] bg-surface-subtle border border-outline rounded-xl font-mono tabular-nums text-sm font-bold text-ink outline-none focus:bg-surface-card focus:border-primary"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-semibold text-on-surface-variant block mb-1">Clinical Note / Reason for Counter</label>
-                <textarea 
+                <label className="font-semibold text-ink-muted block mb-1">Clinical Note / Reason for Counter</label>
+                <textarea
                   value={counterNote}
                   onChange={(e) => setCounterNote(e.target.value)}
                   rows={3}
-                  className="w-full p-3 bg-surface-container-low border border-outline-variant rounded-xl text-xs text-on-surface outline-none focus:border-primary"
+                  className="w-full p-3 bg-surface-subtle border border-outline rounded-xl text-xs text-ink outline-none focus:bg-surface-card focus:border-primary"
                 />
               </div>
 
               <div className="flex gap-2 pt-2">
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={() => setShowCounterModal(false)}
-                  className="flex-1 py-2.5 border border-outline-variant font-bold rounded-xl"
+                  className="flex-1 min-h-[44px] border border-outline-variant text-ink font-semibold rounded-xl hover:bg-surface-muted"
                 >
                   Cancel
                 </button>
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   disabled={isCountering}
-                  className="flex-1 py-2.5 bg-primary text-on-primary font-bold rounded-xl flex items-center justify-center gap-1.5"
+                  className="flex-1 min-h-[44px] bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl flex items-center justify-center gap-1.5"
                 >
                   {isCountering ? 'Submitting...' : 'Send Counter-Offer'}
                 </button>

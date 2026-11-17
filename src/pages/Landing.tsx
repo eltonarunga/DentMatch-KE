@@ -1,233 +1,384 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import AppHeader from '../components/AppHeader';
 import Footer from '../components/Footer';
 
 export default function Landing() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   return (
-    <div className="bg-background text-on-surface font-body-md overflow-x-hidden min-h-screen">
-      <header className="bg-surface shadow-sm sticky top-0 w-full z-50 flex justify-between items-center px-margin-mobile py-2">
-        <Link to="/" className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-primary text-headline-sm">medical_services</span>
-          <h1 className="font-headline-sm text-headline-sm font-bold text-primary">DentMatch KE</h1>
-        </Link>
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="md:hidden active:scale-95 transition-transform duration-200 flex items-center"
-          >
-            <span className="material-symbols-outlined text-on-surface-variant">
-              {isMobileMenuOpen ? 'close' : 'menu'}
-            </span>
-          </button>
-          <div className="hidden md:flex gap-6 items-center">
-            <Link to="/#how-it-works" className="font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-high transition-colors px-2 py-1 rounded">How it Works</Link>
-            <Link to="/login?role=dentist" className="font-label-md text-label-md text-primary font-bold hover:underline">Dentist Login</Link>
-            <Link to="/login?role=clinic" className="bg-primary text-on-primary font-label-md px-4 py-2 rounded-lg hover:shadow-md transition-shadow">Clinic Login</Link>
-          </div>
-        </div>
-      </header>
-      
+    <div className="bg-surface text-ink font-body-md overflow-x-hidden min-h-screen flex flex-col">
+      <AppHeader
+        homeTo="/"
+        rightSlot={
+          <>
+            <nav className="hidden md:flex items-center gap-5">
+              <a
+                href="#how-it-works"
+                className="text-label-md text-ink-muted hover:text-ink transition-colors whitespace-nowrap shrink-0 px-2 py-2"
+              >
+                How it Works
+              </a>
+              <Link
+                to="/login?role=dentist"
+                className="text-label-md text-primary-ink hover:underline whitespace-nowrap shrink-0 px-2 py-2"
+              >
+                Dentist Login
+              </Link>
+              <Link
+                to="/login?role=clinic"
+                className="bg-primary hover:bg-primary-hover text-on-primary text-label-md px-4 min-h-[40px] inline-flex items-center rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                Clinic Login
+              </Link>
+            </nav>
+            <button
+              type="button"
+              aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMobileMenuOpen}
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-outline-variant bg-surface-card text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+            >
+              <span className="material-symbols-outlined text-[20px]">
+                {isMobileMenuOpen ? 'close' : 'menu'}
+              </span>
+            </button>
+          </>
+        }
+      />
+
       {isMobileMenuOpen && (
-        <div className="md:hidden fixed top-[60px] left-0 w-full bg-surface border-b border-outline-variant shadow-lg z-40 px-margin-mobile py-4 flex flex-col gap-4">
-          <Link to="/#how-it-works" onClick={() => setIsMobileMenuOpen(false)} className="font-label-md text-label-lg text-on-surface hover:text-primary py-2 border-b border-outline-variant/30">How it Works</Link>
-          <Link to="/login?role=dentist" onClick={() => setIsMobileMenuOpen(false)} className="font-label-md text-label-lg text-on-surface hover:text-primary py-2 border-b border-outline-variant/30">Dentist Login</Link>
-          <Link to="/login?role=clinic" onClick={() => setIsMobileMenuOpen(false)} className="font-label-md text-label-lg text-on-surface hover:text-primary py-2">Clinic Login</Link>
+        <div className="md:hidden fixed top-14 left-0 w-full bg-surface border-b border-outline-variant z-40 px-4 py-4 flex flex-col gap-1">
+          <a
+            href="#how-it-works"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="text-body-md font-semibold text-ink hover:text-primary-ink min-h-[44px] flex items-center border-b border-outline-variant"
+          >
+            How it Works
+          </a>
+          <Link
+            to="/login?role=dentist"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="text-body-md font-semibold text-ink hover:text-primary-ink min-h-[44px] flex items-center border-b border-outline-variant"
+          >
+            Dentist Login
+          </Link>
+          <Link
+            to="/login?role=clinic"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="text-body-md font-semibold text-primary-ink min-h-[44px] flex items-center"
+          >
+            Clinic Login
+          </Link>
         </div>
       )}
 
-      <main>
-        <section className="hero-gradient px-margin-mobile pt-12 pb-20 md:flex md:items-center md:justify-between md:gap-12 md:px-24">
-          <div className="md:max-w-xl">
-            <div className="inline-flex items-center gap-2 bg-secondary-container text-on-secondary-container px-3 py-1 rounded-full mb-6">
-              <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>verified</span>
-              <span className="font-label-md text-label-md font-semibold">KMPDC Verified Platform</span>
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="hero-surface border-b border-outline-variant">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 pt-12 pb-16 md:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            <div className="lg:col-span-7">
+              <p className="text-label-md uppercase tracking-wider text-primary-ink mb-4 flex items-center gap-2">
+                <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                  verified
+                </span>
+                <span>KMPDC Verified · Nairobi · Mombasa · Kisumu</span>
+              </p>
+              <h1 className="text-display-lg-mobile md:text-display-lg text-ink mb-6 text-balance">
+                Reverse-Recruitment for Kenya’s Verified Dental Talent.
+              </h1>
+              <p className="text-body-lg text-ink-muted mb-9 max-w-xl leading-relaxed text-pretty">
+                <strong className="text-ink font-semibold">Stop chasing unverified job boards.</strong> Publish your KMPDC credentials, daily KES locum rates, and equipment proficiencies—let top Kenyan clinics send binding offers directly to you.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <Link
+                  to="/login?role=dentist"
+                  className="bg-primary hover:bg-primary-hover text-on-primary font-semibold text-base px-7 min-h-[48px] rounded-xl transition-colors active:scale-[0.98] inline-flex items-center justify-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-[20px]">person</span>
+                  <span>I’m a Dentist</span>
+                </Link>
+                <Link
+                  to="/login?role=clinic"
+                  className="bg-surface-card hover:bg-surface-muted text-ink font-semibold text-base px-7 min-h-[48px] rounded-xl border border-outline transition-colors active:scale-[0.98] inline-flex items-center justify-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-[20px]">apartment</span>
+                  <span>I’m a Clinic</span>
+                </Link>
+              </div>
             </div>
-            <h2 className="font-display-lg-mobile text-display-lg-mobile md:text-display-lg text-primary mb-6 leading-tight text-balance">The First Reverse Recruitment Platform for Kenya's Dental Talent.</h2>
-            <p className="font-body-lg text-body-lg text-on-surface-variant mb-10 max-w-lg leading-relaxed text-pretty">
-              <span className="font-bold text-on-surface mr-1">Stop searching for jobs.</span> Let the best dental clinics in Kenya apply to hire you based on your verified credentials and expertise.
+
+            <div className="lg:col-span-5">
+              <div className="bg-surface-card border border-outline-variant rounded-2xl p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-outline-variant pb-4">
+                  <div>
+                    <p className="text-label-md uppercase tracking-wider text-ink-muted">Live Benchmark</p>
+                    <p className="font-headline-sm text-ink mt-0.5">Nairobi Locum Clearing Rate</p>
+                  </div>
+                  <span className="font-mono tabular-nums text-xs font-semibold px-2.5 py-1 rounded-md bg-primary-container text-on-primary-container">
+                    KMPDC CAP 253
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-3.5 rounded-xl bg-surface-subtle border border-outline-variant">
+                    <p className="text-xs text-ink-muted mb-1">Daily Locum</p>
+                    <p className="font-mono tabular-nums text-lg font-bold text-primary-ink">KES 15,000</p>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-surface-subtle border border-outline-variant">
+                    <p className="text-xs text-ink-muted mb-1">Median Match</p>
+                    <p className="font-mono tabular-nums text-lg font-bold text-ink">48 Hours</p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-xs text-ink-muted pt-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px] text-secondary">account_balance_wallet</span>
+                    Lipa Na M-Pesa Escrow
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px] text-primary-ink">chat</span>
+                    WhatsApp Handshake
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Credibility Strip */}
+        <section className="bg-surface-subtle border-b border-outline-variant py-6">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ink-muted">
+            <span className="uppercase tracking-widest font-semibold text-ink-subtle">
+              Built for Kenyan Clinical Governance
+            </span>
+            <div className="flex flex-wrap justify-center items-center gap-6 font-mono font-semibold text-ink">
+              <span>KMPDC REGISTRY</span>
+              <span className="text-ink-subtle">·</span>
+              <span>KDA BENCHMARKS</span>
+              <span className="text-ink-subtle">·</span>
+              <span>SAFARICOM DARAJA ESCROW</span>
+              <span className="text-ink-subtle">·</span>
+              <span>DPA 2019 COMPLIANT</span>
+            </div>
+          </div>
+        </section>
+
+        {/* Mechanism / Asymmetric Grid */}
+        <section id="how-it-works" className="max-w-7xl mx-auto px-4 md:px-8 py-16 md:py-20">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+            <div className="bg-surface-card p-6 rounded-2xl border border-outline-variant">
+              <div className="w-10 h-10 bg-primary-container text-on-primary-container rounded-xl flex items-center justify-center mb-5">
+                <span className="material-symbols-outlined text-[20px]">apartment</span>
+              </div>
+              <p className="font-mono tabular-nums text-3xl font-bold text-ink mb-1">100+</p>
+              <p className="text-body-md text-ink-muted">
+                Licensed dental clinics hiring directly through verified profiles.
+              </p>
+            </div>
+
+            <div className="bg-surface-card p-6 rounded-2xl border border-outline-variant">
+              <div className="w-10 h-10 bg-surface-muted text-ink rounded-xl flex items-center justify-center mb-5 border border-outline-variant">
+                <span className="material-symbols-outlined text-[20px]">groups</span>
+              </div>
+              <p className="font-mono tabular-nums text-3xl font-bold text-ink mb-1">500+</p>
+              <p className="text-body-md text-ink-muted">
+                Dental surgeons and specialists with active KMPDC retention credentials.
+              </p>
+            </div>
+
+            <div className="md:col-span-2 bg-primary text-on-primary p-7 rounded-2xl flex flex-col justify-between gap-6">
+              <div>
+                <p className="text-label-md uppercase tracking-wider text-white/80 mb-2">
+                  Direct Contract Workflow
+                </p>
+                <h2 className="text-headline-md text-white mb-2">
+                  Equipment-Matched Offers in Under 48 Hours
+                </h2>
+                <p className="text-body-md text-white/85 max-w-lg">
+                  Clinics filter by specialty, county, and operatory hardware (CBCT, iTero, Rotary Endo) before locking locum fees in M-Pesa escrow.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-white/90 border-t border-white/20 pt-4">
+                <span>01. KMPDC CHECK</span>
+                <span>→</span>
+                <span>02. M-PESA ESCROW</span>
+                <span>→</span>
+                <span>03. WHATSAPP HANDSHAKE</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Dual Value Proposition */}
+        <section id="for-dentists" className="border-t border-outline-variant bg-surface-subtle py-16 md:py-20">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 grid grid-cols-1 md:grid-cols-2 gap-12">
+            <div className="space-y-6">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-wider text-primary-ink mb-1">01 · Practitioners</p>
+                <h2 className="text-headline-lg text-ink">For Dental Practitioners</h2>
+              </div>
+              <div className="space-y-4">
+                <div className="flex gap-4 p-4 rounded-xl bg-surface-card border border-outline-variant">
+                  <span className="material-symbols-outlined text-secondary shrink-0 mt-0.5">check_circle</span>
+                  <div>
+                    <h3 className="text-base font-bold text-ink">KMPDC-Vetted Clinics Only</h3>
+                    <p className="text-body-md text-ink-muted mt-0.5">
+                      Every clinic registers a facility code before dispatching locum or permanent offers.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-4 p-4 rounded-xl bg-surface-card border border-outline-variant">
+                  <span className="material-symbols-outlined text-primary-ink shrink-0 mt-0.5">payments</span>
+                  <div>
+                    <h3 className="text-base font-bold text-ink">Upfront KES Rate Transparency</h3>
+                    <p className="text-body-md text-ink-muted mt-0.5">
+                      Receive binding daily or monthly compensation terms in KES before sharing your phone number.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-4 p-4 rounded-xl bg-surface-card border border-outline-variant">
+                  <span className="material-symbols-outlined text-primary-ink shrink-0 mt-0.5">biotech</span>
+                  <div>
+                    <h3 className="text-base font-bold text-ink">Equipment & Specialty Led</h3>
+                    <p className="text-body-md text-ink-muted mt-0.5">
+                      Highlight proficiency in Orthodontics, Maxillofacial Surgery, Implants, and Pediatric care.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="for-clinics" className="space-y-6">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-wider text-primary-ink mb-1">02 · Dental Clinics</p>
+                <h2 className="text-headline-lg text-ink">For Dental Clinics</h2>
+              </div>
+              <div className="space-y-4">
+                <div className="flex gap-4 p-4 rounded-xl bg-surface-card border border-outline-variant">
+                  <span className="material-symbols-outlined text-primary-ink shrink-0 mt-0.5">person_search</span>
+                  <div>
+                    <h3 className="text-base font-bold text-ink">Pre-Screened Clinical Pool</h3>
+                    <p className="text-body-md text-ink-muted mt-0.5">
+                      Skip unverified CVs. Filter practitioners by active KMPDC number, county, and instrumentation.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-4 p-4 rounded-xl bg-surface-card border border-outline-variant">
+                  <span className="material-symbols-outlined text-primary-ink shrink-0 mt-0.5">speed</span>
+                  <div>
+                    <h3 className="text-base font-bold text-ink">70% Faster Locum Coverage</h3>
+                    <p className="text-body-md text-ink-muted mt-0.5">
+                      Lock chairside cover within hours using instant STK Push escrow guarantees.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-4 p-4 rounded-xl bg-surface-card border border-outline-variant">
+                  <span className="material-symbols-outlined text-secondary shrink-0 mt-0.5">shield</span>
+                  <div>
+                    <h3 className="text-base font-bold text-ink">DPA 2019 Privacy Handshake</h3>
+                    <p className="text-body-md text-ink-muted mt-0.5">
+                      Direct WhatsApp coordination unlocks automatically the moment a clinician accepts your terms.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Sample Practitioner Card */}
+        <section id="success-stories" className="max-w-7xl mx-auto px-4 md:px-8 py-16 md:py-20">
+          <div className="max-w-2xl mx-auto text-center mb-10">
+            <h2 className="text-headline-lg text-ink mb-3">Sample Practitioner Profile</h2>
+            <p className="text-body-lg text-ink-muted">
+              Credential-first profiles built for clinical directors to evaluate fit in seconds.
             </p>
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Link to="/login?role=dentist" className="bg-primary text-on-primary font-headline-sm px-8 py-4 rounded-lg shadow-sm active:scale-95 transition-all text-center flex items-center justify-center gap-2">
-                <span className="material-symbols-outlined text-[20px]">person</span> I'm a Dentist
-              </Link>
-              <Link to="/login?role=clinic" className="bg-surface-container text-primary font-headline-sm px-8 py-4 rounded-lg border border-outline-variant hover:bg-surface-container-high active:scale-95 transition-all text-center flex items-center justify-center gap-2">
-                <span className="material-symbols-outlined text-[20px]">apartment</span> I'm a Clinic
-              </Link>
-            </div>
           </div>
-          <div className="hidden md:block relative">
-            <div className="absolute -z-10 w-64 h-64 bg-secondary-fixed-dim rounded-full blur-3xl opacity-20 -top-10 -right-10"></div>
-          </div>
-        </section>
 
-        <section className="bg-surface-container-low py-8 overflow-hidden">
-          <div className="flex flex-col items-center justify-center gap-4 text-center">
-            <p className="font-label-md text-label-md text-outline uppercase tracking-widest">Trusted by Professionals</p>
-            <div className="flex flex-wrap justify-center items-center gap-8 md:gap-16 opacity-60 grayscale">
-              <span className="font-headline-md font-bold text-primary">KMPDC Verified</span>
-              <span className="font-headline-md font-bold text-primary">KDA</span>
-            </div>
-          </div>
-        </section>
-
-        <section id="how-it-works" className="px-margin-mobile py-20 bg-surface">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto">
-            <div className="bg-surface-container-lowest p-8 rounded-2xl shadow-sm border border-outline-variant">
-              <div className="w-12 h-12 bg-primary-container rounded-xl flex items-center justify-center mb-6">
-                <span className="material-symbols-outlined text-white">apartment</span>
-              </div>
-              <h3 className="font-display-lg text-primary">100+</h3>
-              <p className="font-body-md text-on-surface-variant">Top-Tier Dental Clinics actively hiring through our platform.</p>
-            </div>
-            <div className="bg-surface-container-lowest p-8 rounded-2xl shadow-sm border border-outline-variant">
-              <div className="w-12 h-12 bg-secondary-container rounded-xl flex items-center justify-center mb-6">
-                <span className="material-symbols-outlined text-on-secondary-container">groups</span>
-              </div>
-              <h3 className="font-display-lg text-secondary">500+</h3>
-              <p className="font-body-md text-on-surface-variant">Verified Dentists and Technicians with live professional profiles.</p>
-            </div>
-            <div className="bg-primary text-on-primary p-8 rounded-2xl shadow-lg md:row-span-1 flex flex-col justify-between">
+          <div className="max-w-md mx-auto bg-surface-card rounded-2xl border border-outline-variant p-6 md:p-7 space-y-6">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-headline-lg mb-4">Fast-Track Your Career</h3>
-                <p className="font-body-md opacity-90 mb-6">Our algorithm matches your specific specialization to clinics that actually value your skills.</p>
+                <h3 className="text-headline-md text-ink">Dr. Amara Kamau</h3>
+                <p className="text-xs font-mono uppercase tracking-wider text-primary-ink mt-1">
+                  Orthodontics Specialist
+                </p>
+                <p className="text-xs text-ink-muted mt-2 flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px] text-warning" style={{ fontVariationSettings: "'FILL' 1" }}>
+                    star
+                  </span>
+                  <span className="font-mono tabular-nums font-semibold text-ink">4.9</span>
+                  <span>·</span>
+                  <span>12 Clinic Recommendations</span>
+                </p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="font-label-md">Average time to interview:</span>
-                <span className="font-label-md font-bold bg-secondary-container text-on-secondary-container px-2 py-1 rounded">48 Hours</span>
-              </div>
+              <span className="px-2.5 py-1 rounded-md bg-secondary-container text-on-secondary-container border border-secondary-border text-[11px] font-mono font-semibold uppercase">
+                Available
+              </span>
             </div>
-          </div>
-        </section>
 
-        <section id="for-dentists" className="px-margin-mobile py-20 max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-            <div className="space-y-8">
-              <div className="flex items-center gap-4">
-                <div className="w-1 px-4 h-12 bg-primary rounded-full"></div>
-                <h2 className="font-headline-lg text-primary leading-tight">For Dental Practitioners</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-surface-subtle border border-outline-variant p-3.5 rounded-xl">
+                <p className="text-[11px] text-ink-muted uppercase tracking-wider mb-1">Experience</p>
+                <p className="font-mono tabular-nums font-bold text-ink">8 Years</p>
               </div>
-              <div className="space-y-6">
-                <div className="flex gap-4">
-                  <span className="material-symbols-outlined text-secondary shrink-0">check_circle</span>
-                  <div>
-                    <h4 className="font-headline-sm text-on-surface">Verified Roles Only</h4>
-                    <p className="font-body-md text-on-surface-variant">No phantom listings. Every clinic is vetted for KMPDC compliance before posting.</p>
-                  </div>
-                </div>
-                <div className="flex gap-4">
-                  <span className="material-symbols-outlined text-secondary shrink-0">payments</span>
-                  <div>
-                    <h4 className="font-headline-sm text-on-surface">Salary Transparency</h4>
-                    <p className="font-body-md text-on-surface-variant">See remuneration packages upfront. No more "negotiable" guesswork during interviews.</p>
-                  </div>
-                </div>
-                <div className="flex gap-4">
-                  <span className="material-symbols-outlined text-secondary shrink-0">history_edu</span>
-                  <div>
-                    <h4 className="font-headline-sm text-on-surface">Expertise-Led Profile</h4>
-                    <p className="font-body-md text-on-surface-variant">Highlight your specialty certifications in Orthodontics, Surgery, or Pediatric care.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div id="for-clinics" className="space-y-8">
-              <div className="flex items-center gap-4">
-                <div className="w-1 px-4 h-12 bg-secondary rounded-full"></div>
-                <h2 className="font-headline-lg text-secondary leading-tight">For Dental Clinics</h2>
-              </div>
-              <div className="space-y-6">
-                <div className="flex gap-4">
-                  <span className="material-symbols-outlined text-primary shrink-0">person_search</span>
-                  <div>
-                    <h4 className="font-headline-sm text-on-surface">Access Vetted Talent</h4>
-                    <p className="font-body-md text-on-surface-variant">Skip the manual screening. Access a pool of pre-verified practitioners with proven records.</p>
-                  </div>
-                </div>
-                <div className="flex gap-4">
-                  <span className="material-symbols-outlined text-primary shrink-0">speed</span>
-                  <div>
-                    <h4 className="font-headline-sm text-on-surface">Efficient Hiring</h4>
-                    <p className="font-body-md text-on-surface-variant">Reduce time-to-hire by 70% with direct outreach to candidates who fit your criteria.</p>
-                  </div>
-                </div>
-                <div className="flex gap-4">
-                  <span className="material-symbols-outlined text-primary shrink-0">shield</span>
-                  <div>
-                    <h4 className="font-headline-sm text-on-surface">Credential Verification</h4>
-                    <p className="font-body-md text-on-surface-variant">We verify dental council registration and indemnity status for every applicant.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="success-stories" className="bg-surface-container-low px-margin-mobile py-20">
-          <div className="max-w-4xl mx-auto text-center mb-12">
-            <h2 className="font-headline-lg text-primary mb-4">Sample Practitioner Profile</h2>
-            <p className="font-body-lg text-on-surface-variant">This is how clinics see your profile—clean, professional, and credential-focused.</p>
-          </div>
-          <div className="max-w-md mx-auto bg-surface-container-lowest rounded-2xl shadow-xl border border-outline-variant p-8 relative overflow-hidden group hover:border-primary transition-colors">
-            <div className="absolute top-0 right-0 p-4">
-              <span className="bg-secondary-container text-on-secondary-container px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">Available</span>
-            </div>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-6 mb-8 mt-2">
-              <div>
-                <h3 className="font-headline-md text-on-surface mb-1">Dr. Amara Kamau</h3>
-                <p className="font-label-md text-secondary font-bold uppercase tracking-wider mb-2">Orthodontics Specialist</p>
-                <div className="flex items-center gap-1 text-on-surface-variant font-label-md">
-                  <span className="material-symbols-outlined text-secondary text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                  <span className="font-body-md font-medium text-on-surface">4.9</span> (12 Recommendations)
-                </div>
-              </div>
-            </div>
-            
-            <div className="grid grid-cols-2 gap-4 mb-8">
-              <div className="bg-surface-container-low p-4 rounded-xl">
-                <p className="font-label-md text-on-surface-variant uppercase mb-1">Experience</p>
-                <p className="font-headline-sm text-on-surface">8 Years</p>
-              </div>
-              <div className="bg-surface-container-low p-4 rounded-xl">
-                <p className="font-label-md text-on-surface-variant uppercase mb-1">KMPDC License</p>
-                <div className="flex items-center gap-1 font-body-md font-semibold text-secondary">
-                  <span className="material-symbols-outlined text-[18px]">verified</span> <span className="font-headline-sm">Active</span>
-                </div>
+              <div className="bg-surface-subtle border border-outline-variant p-3.5 rounded-xl">
+                <p className="text-[11px] text-ink-muted uppercase tracking-wider mb-1">KMPDC License</p>
+                <p className="font-mono font-bold text-secondary flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                    verified
+                  </span>
+                  <span>Active</span>
+                </p>
               </div>
             </div>
 
-            <div className="mb-8">
-              <p className="font-label-md text-on-surface-variant uppercase mb-3">Core Competencies</p>
+            <div>
+              <p className="text-[11px] text-ink-muted uppercase tracking-wider mb-2.5">Core Competencies</p>
               <div className="flex flex-wrap gap-2">
-                <span className="bg-primary/5 text-primary border border-primary/20 px-4 py-2 rounded-lg font-label-md">Invisalign® Certified</span>
-                <span className="bg-primary/5 text-primary border border-primary/20 px-4 py-2 rounded-lg font-label-md">Oral Surgery</span>
-                <span className="bg-primary/5 text-primary border border-primary/20 px-4 py-2 rounded-lg font-label-md">Implantology</span>
+                <span className="bg-surface-muted text-ink border border-outline-variant px-3 py-1 rounded-md text-xs font-medium">
+                  Invisalign® Certified
+                </span>
+                <span className="bg-surface-muted text-ink border border-outline-variant px-3 py-1 rounded-md text-xs font-medium">
+                  Oral Surgery
+                </span>
+                <span className="bg-surface-muted text-ink border border-outline-variant px-3 py-1 rounded-md text-xs font-medium">
+                  Implantology
+                </span>
               </div>
             </div>
 
-            <button className="w-full bg-primary text-on-primary font-headline-sm py-4 rounded-xl active:scale-95 transition-transform shadow-md hover:shadow-lg flex items-center justify-center gap-2">
-              <span className="material-symbols-outlined">forum</span> Request to Interview
-            </button>
+            <Link
+              to="/login?role=clinic"
+              className="w-full bg-primary hover:bg-primary-hover text-on-primary font-semibold min-h-[48px] rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[20px]">send</span>
+              <span>Send Binding Offer</span>
+            </Link>
           </div>
         </section>
 
-        <section className="bg-primary text-on-primary py-24 text-center px-margin-mobile relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-full opacity-5 pointer-events-none">
-            <div className="grid grid-cols-12 gap-4 h-full">
-              <div className="border-r border-on-primary"></div><div className="border-r border-on-primary"></div><div className="border-r border-on-primary"></div><div className="border-r border-on-primary"></div>
-            </div>
-          </div>
-          <div className="relative z-10 max-w-2xl mx-auto">
-            <h2 className="font-display-lg-mobile md:text-display-lg mb-6 leading-tight text-white text-balance">Ready to find your perfect match?</h2>
-            <p className="font-body-lg mb-10 text-white/90 leading-relaxed max-w-xl mx-auto text-pretty">Join the community of elite dental professionals and clinics across Kenya transforming how medical recruitment works.</p>
-            <div className="flex flex-col sm:flex-row justify-center gap-4">
-              <Link to="/login?role=dentist" className="bg-secondary-fixed text-on-secondary-fixed font-headline-sm px-10 py-4 rounded-lg shadow-xl hover:shadow-2xl transition-all flex items-center justify-center gap-2">
-                <span className="material-symbols-outlined">person</span> Create My Profile
+        {/* Final Conversion CTA */}
+        <section className="bg-inverse-surface text-inverse-on-surface border-t border-outline-variant py-16 md:py-20 px-4">
+          <div className="max-w-2xl mx-auto text-center">
+            <h2 className="text-display-lg-mobile md:text-headline-lg text-white mb-4 text-balance">
+              Ready to match verified clinical talent?
+            </h2>
+            <p className="text-body-lg text-white/75 mb-8 max-w-xl mx-auto text-pretty">
+              Join KMPDC-verified dentists and leading dental practices across Kenya on a single transparent marketplace.
+            </p>
+            <div className="flex flex-col sm:flex-row justify-center gap-3">
+              <Link
+                to="/login?role=dentist"
+                className="bg-primary hover:bg-primary-hover text-white font-semibold px-8 min-h-[48px] rounded-xl transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[20px]">person</span>
+                <span>Create Dentist Profile</span>
               </Link>
-              <Link to="/login?role=clinic" className="bg-transparent border-2 border-on-primary font-headline-sm px-10 py-4 rounded-lg hover:bg-on-primary/10 transition-all flex items-center justify-center gap-2">
-                <span className="material-symbols-outlined">apartment</span> Register Clinic
+              <Link
+                to="/login?role=clinic"
+                className="bg-transparent border border-white/30 hover:bg-white/10 text-white font-semibold px-8 min-h-[48px] rounded-xl transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <span className="material-symbols-outlined text-[20px]">apartment</span>
+                <span>Register Clinic</span>
               </Link>
             </div>
           </div>

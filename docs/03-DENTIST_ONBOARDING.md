@@ -1,43 +1,31 @@
-# DentMatch KE MVP: Dentist Onboarding Flow
+# DentMatch KE: Dentist Onboarding Flow
 
-**Context**: Mobile-first, Android-focused, 3G connections. Fast, intuitive, localized context. Must capture KMPDC license for verification.
+**Context**: Mobile-first, Android-focused, 3G connections. Fast, intuitive, localized context. Captures KMPDC license and compensation expectations for reverse recruitment.
 
 ## Architecture
-A 4-step progressive wizard. Persists to local storage between steps to prevent data loss on connection drop.
+A 3-step progressive wizard at `/onboarding` (protected for authenticated `dentist` sessions) backed by `GET /api/auth/me`, `GET /api/kmpdc/verify/:licenseNumber`, `POST /api/dentists/:id/documents`, and `PATCH /api/dentists/:id`.
 
-### Step 1: Authentication & Basic Identity
-**Purpose**: Verify phone number and get real name.
-- **UI**: Clean card. "Let's get you set up to receive offers."
+### Step 1: KMPDC License & Specialty
+**Purpose**: Verify clinical credentials and specialty.
 - **Fields**:
-  - `phone_number` (Prefix: +254, Validation: 9 digits)
-  - OTP verification screen (Auto-focus, 4-6 digit numeric keypad).
-  - `full_name` (Text input, label: "Full Legal Name (As per KMPDC)")
-- **Microcopy**: "Employers will use this to verify your credentials." / *Swahili: "Waajiri watatumia jina hili kuthibitisha leseni yako."*
+  - `name` (Full Legal Name as per KMPDC)
+  - `location` (Primary practice county / area)
+  - `license` (KMPDC License Number, e.g. `A4930`, verified live via `GET /api/kmpdc/verify/:licenseNumber`)
+  - `specialty` (Primary Clinical Specialty dropdown)
+  - `yearsOfPractice` (Slider: 1–30 Years)
+- **Verification Behavior**:
+  - Seeded KMPDC registry matches (`A4930`, `B8304`, `C5921`, `D1042`, `E7719`) mark the profile `Verified`.
+  - Unrecognized but format-valid licenses (`^[A-Z][0-9]{4,5}$`) display a soft notice and mark the profile `Pending Manual Review`.
 
-### Step 2: Professional Credentials
-**Purpose**: Build trust through licensing and specialty.
+### Step 2: Rate Expectations & Documents
+**Purpose**: Set compensation baselines and optionally upload credential documents.
 - **Fields**:
-  - `kmpdc_number` (Text input, placeholder "e.g. A1234")
-  - `specialty` (Dropdown/Select: General Dentistry, Orthodontics, Pediatric, Oral Surgery, COHO, Dental Technologist)
-  - `experience_years` (Numeric stepper or dropdown: 0-1 Yr, 2-5 Yrs, 5-10 Yrs, 10+ Yrs)
-- **Validation**: KMPDC number is mandatory.
-- **Microcopy**: "Your KMPDC number is kept secure and only used for our internal verification process."
+  - `locumDailyRate` (Locum Shift per day in KES)
+  - `permanentMonthlyRate` (Permanent Position per month in KES)
+  - Retention Certificate / ID upload (PDF, JPG, PNG up to 5MB via `POST /api/dentists/:id/documents`)
 
-### Step 3: Work Preferences
-**Purpose**: Define what the dentist is looking for so matching works.
-- **Fields**:
-  - `availability` (Single choice pills: "Full-Time", "Locum", "Open to Both")
-  - `preferred_county` (Searchable select list of 47 Kenya Counties)
-  - `expected_salary_min` & `expected_salary_max` (Ranged slider or numeric inputs prefixed with KSh).
-- **Microcopy**: "Be honest about your expectations. We only show you offers that respect your baseline."
-
-### Step 4: Profile Activation
-**Purpose**: Final check and opt-in to marketplace visibility.
-- **UI**: Summary of submitted data.
-- **Action**: Toggle switch "Make my profile visible to verified clinics".
-- **CTA**: "Complete & Enter Marketplace"
-- **Post-Completion**: Diverts to `/dentist/dashboard`. Shows a success toast: *"Profile active! We will notify you via WhatsApp when you receive an offer."*
-
-## Edge Cases handled:
-- Network drop during submit -> LocalStorage cache resumes on reload.
-- Invalid KMPDC format -> Soft warning, allowing submission but flagging account for manual review.
+### Step 3: Profile Confirmation & Activation
+**Purpose**: Review profile summary and opt in to clinic visibility.
+- **UI**: Summary card showing name, KMPDC license, specialty, experience, location, and daily locum rate.
+- **Action**: Controlled visibility toggle (`isVisible` — "Active Locum Availability").
+- **CTA**: "Complete & Go to Dashboard" -> persists via `PATCH /api/dentists/:id` and navigates to `/dashboard`.

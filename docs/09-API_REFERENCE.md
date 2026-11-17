@@ -1,13 +1,15 @@
 # DentMatch KE - REST API Reference
 
-The DentMatch KE backend provides a high-performance Express REST API for practitioner profiles, KMPDC verification, reverse-recruitment offers, and Safaricom Lipa Na M-Pesa STK push.
+The DentMatch KE backend (`server.ts`) provides an Express REST API with HMAC-SHA256 bearer authentication, durable JSON storage (`.data/db.json`), KMPDC verification, reverse-recruitment offers, and Safaricom Lipa Na M-Pesa STK Push escrow tracking.
+
+> **Authentication Header:** Protected endpoints require `Authorization: Bearer <token>` issued by `POST /api/auth/otp/verify`.
 
 ---
 
 ## 1. System & Health
 
 ### `GET /api/health`
-Returns service uptime, memory metrics, environment, and dataset statistics.
+Returns service uptime, memory metrics, environment, demo OTP mode flag, and dataset statistics.
 
 ### `GET /api/info`
 Returns platform metadata, capabilities, supported Kenyan counties, and feature list.
@@ -17,154 +19,102 @@ Returns platform metadata, capabilities, supported Kenyan counties, and feature 
 ## 2. KMPDC Official Registry Verification
 
 ### `GET /api/kmpdc/verify/:licenseNumber`
-Queries the Kenya Medical Practitioners and Dentists Council official registry to confirm practitioner accreditation status.
-
-**Parameters:**
-- `licenseNumber`: e.g. `A4930`, `B8304`, `C5921`, `D1042`, `E7719`
-
-**Response (200 OK):**
-```json
-{
-  "verified": true,
-  "data": {
-    "licenseNumber": "A4930",
-    "practitionerName": "Dr. David Omondi",
-    "specialty": "Orthodontics Specialist",
-    "qualifications": "BDS (UoN), MDS Ortho (UoN)",
-    "registrationYear": "2018",
-    "status": "Active",
-    "county": "Nairobi"
-  },
-  "message": "Verified KMPDC Registry Record for Dr. David Omondi"
-}
-```
+Queries the seeded KMPDC registry (`A4930`, `B8304`, `C5921`, `D1042`, `E7719`) or validates license format (`^[A-Z][0-9]{4,5}$`).
+- Registry match: `verified: true`, `verificationSource: "KMPDC_REGISTRY"`.
+- Format-valid non-seeded ID: `verified: false`, `formatValid: true`, `verificationSource: "FORMAT_CHECK"` (profile flagged `Pending Manual Review`).
+- Invalid format: `404 Not Found`.
 
 ---
 
-## 3. Phone OTP Authentication (Kenyan SMS / WhatsApp)
+## 3. Phone OTP Authentication
 
 ### `POST /api/auth/otp/send`
-Dispatches a 4-digit verification code to a Kenyan phone number.
+Validates a Kenyan phone number (`+2547XXXXXXXX` / `+2541XXXXXXXX` / `07XX` / `01XX`) and issues a 10-minute expiring 4-digit OTP.
 
 **Request Body:**
 ```json
 {
   "phone": "0712345678",
   "role": "dentist"
-}
-```
-
-**Response (200 OK):**
-```json
-{
-  "success": true,
-  "phone": "+254712345678",
-  "message": "Verification code sent to +254712345678 via SMS & WhatsApp.",
-  "debugCode": "7788"
 }
 ```
 
 ### `POST /api/auth/otp/verify`
-Validates the one-time code and issues an access token and user session.
+Verifies the OTP (enforcing expiry and max 5 attempts) and returns a signed 24-hour bearer token, `isNewUser` flag, and user profile.
 
-**Request Body:**
-```json
-{
-  "phone": "0712345678",
-  "code": "7788",
-  "role": "dentist"
-}
-```
-
-**Universal Test Code:** `7788` or `1234`
+### `GET /api/auth/me` *(Auth Required)*
+Validates the bearer token and returns the active dentist or clinic user profile.
 
 ---
 
 ## 4. Dentists Talent Marketplace
 
-### `GET /api/dentists`
-Query dentists pool with multi-field filtering.
+### `GET /api/dentists` *(Optional Auth)*
+Lists visible practitioners (`isVisible !== false`). Supports `specialty`, `location`, and `search` query params. Practitioner `phone` is masked unless requested by the dentist themselves or a clinic with an `Accepted` offer.
 
-**Query Parameters:**
-- `specialty`: e.g., `Orthodontics`, `Pediatric`, `General`
-- `location`: e.g., `Nairobi`, `Mombasa`, `Kisumu`
-- `search`: Keyword matching name, bio, equipment, or license
+### `GET /api/dentists/:id` *(Optional Auth)*
+Fetches a single practitioner profile with the same phone-privacy masking.
 
-### `GET /api/dentists/:id`
-Fetch single practitioner detailed profile.
+### `PATCH /api/dentists/:id` *(Auth Required: `dentist`, Owner Only)*
+Updates allowlisted profile fields (`name`, `specialty`, `location`, `experience`, `bio`, `status`, `isVisible`, `locumDailyRate`, `permanentMonthlyRate`, `equipment`, `education`, `license`).
 
-### `PATCH /api/dentists/:id`
-Update practitioner availability, rate expectations, or specialty details.
+### `POST /api/dentists/:id/documents` *(Auth Required: `dentist`, Owner Only)*
+Validates and attaches credential document metadata (`name`, `type`, `sizeBytes <= 5MB`, `.pdf/.jpg/.png`) to the dentist profile.
 
 ---
 
-## 5. Reverse-Recruitment Offers Engine
+## 5. Clinic Profile
 
-### `GET /api/offers`
-Retrieve sent or received offers. Filterable by `dentistId` or `status` (`Pending`, `Accepted`, `Declined`, `Countered`).
+### `GET /api/clinics/me` *(Auth Required: `clinic`)*
+Returns the authenticated clinic's profile.
 
-### `POST /api/offers`
-Create and dispatch a binding locum or permanent offer.
-
-**Request Body:**
-```json
-{
-  "dentistId": "dentist-842",
-  "dentistName": "Dr. David Omondi",
-  "clinicName": "Smilecare Dental Clinic",
-  "clinicLocation": "Westlands, Nairobi",
-  "role": "Locum",
-  "dates": "15th-17th Oct, 2026",
-  "rate": "KES 15,000 / day",
-  "salaryValue": 15000,
-  "positionType": "locum",
-  "selectedDays": ["Mon", "Tue", "Wed", "Thu", "Fri"],
-  "equipment": ["Digital X-Ray (RVG)", "Class B Autoclave", "Rotary Endo Motor"],
-  "additionalNotes": "High orthodontic volume.",
-  "enableEscrow": true
-}
-```
-
-### `PATCH /api/offers/:id/status`
-Updates offer status (`Accepted` | `Declined`). Releasing escrow funds when marked `Accepted`.
-
-### `POST /api/offers/:id/counter`
-Submits a practitioner counter-offer rate and clinical conditions.
+### `PATCH /api/clinics/me` *(Auth Required: `clinic`)*
+Updates allowlisted clinic fields (`name`, `location`, `phone`, `email`, `kmpdc`, `chairs`, `equipment`).
 
 ---
 
-## 6. Safaricom Lipa Na M-Pesa Online (Daraja STK Push)
+## 6. Reverse-Recruitment Offers Engine
 
-### `POST /api/mpesa/stkpush`
-Triggers an instant STK Push prompt to the clinic director's phone to hold the locum fee in escrow.
+### `GET /api/offers` *(Auth Required)*
+Returns offers scoped strictly to the authenticated dentist (`dentistId`) or clinic (`clinicId`). Optional `status` query filter.
 
-**Request Body:**
-```json
-{
-  "phone": "0712345678",
-  "amount": 15000,
-  "offerId": "offer-1",
-  "description": "Locum Escrow Guarantee"
-}
-```
+### `GET /api/offers/:id` *(Auth Required: Participant Only)*
+Returns a single offer if owned by the authenticated clinic or addressed to the authenticated dentist.
 
-**Response (200 OK):**
-```json
-{
-  "MerchantRequestID": "MR_1729000000",
-  "CheckoutRequestID": "ws_CO_1729000000_12345",
-  "ResponseCode": "0",
-  "ResponseDescription": "Success. Request accepted for processing",
-  "CustomerMessage": "Success. An STK push of KES 15,000 has been sent to +254712345678."
-}
-```
+### `POST /api/offers` *(Auth Required: `clinic`)*
+Creates and dispatches a binding locum or permanent offer. If `enableEscrow` is true for a locum offer and `mpesaCheckoutRequestId` is supplied, validates that the M-Pesa transaction is `Completed` before setting `escrowStatus: "Holding"`.
 
-### `GET /api/mpesa/query/:checkoutRequestId`
-Polls transaction status and retrieves the simulated M-Pesa receipt number.
+### `PATCH /api/offers/:id` *(Auth Required: `clinic`, Owner Only)*
+Edits `salaryValue`, `dates`, or `additionalNotes` on `Pending` or `Countered` offers.
+
+### `DELETE /api/offers/:id` *(Auth Required: `clinic`, Owner Only)*
+Deletes/withdraws an offer owned by the authenticated clinic.
+
+### `PATCH /api/offers/:id/status` *(Auth Required: `dentist`, Recipient Only)*
+Accepts (`"Accepted"`) or declines (`"Declined"`) an offer. Accepting keeps `Holding` escrow secured until shift completion; declining transitions `Holding` escrow to `"Refunded"`.
+
+### `POST /api/offers/:id/release-escrow` *(Auth Required: `clinic`, Owner Only)*
+Releases `"Holding"` escrow funds to `"Released"` after an `"Accepted"` shift is completed.
+
+### `POST /api/offers/:id/counter` *(Auth Required: `dentist`, Recipient Only)*
+Submits a counter-offer (`proposedRate`, `proposedDays`, `note`) and transitions status to `"Countered"`.
 
 ---
 
-## 7. Market Rates Analytics
+## 7. Safaricom Lipa Na M-Pesa Online (Daraja STK Push)
+
+### `POST /api/mpesa/stkpush` *(Auth Required: `clinic`)*
+Validates Kenyan phone & positive KES amount, records a tracked transaction, and returns `CheckoutRequestID`.
+
+### `GET /api/mpesa/query/:checkoutRequestId` *(Auth Required: `clinic`, Owner Only)*
+Queries transaction status for a tracked `CheckoutRequestID` (in simulation mode without live Daraja keys, transitions `Pending` to `Completed` and generates an `mpesaReceiptNumber`).
+
+### `POST /api/mpesa/callback`
+Safaricom Daraja STK Push callback webhook endpoint updating `Completed` / `Failed` transaction state.
+
+---
+
+## 8. Market Rates Analytics
 
 ### `GET /api/analytics/rates`
-Returns localized Kenyan dental benchmarks (Nairobi, Mombasa, Kisumu, Nakuru, Eldoret) with median locum daily rates and permanent monthly benchmarks in KES.
+Returns Kenyan county dental compensation benchmarks, verified practitioner count, and active offers count.
