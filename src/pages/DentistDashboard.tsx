@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import MobileBottomNav from '../components/MobileBottomNav';
+import StatusBanner from '../components/StatusBanner';
 import { SessionStore } from '../lib/dataStore';
 import { ApiService, type Dentist, type Offer } from '../lib/api';
+import { getOfferStatusBadgeClass } from '../lib/format';
 
 export default function DentistDashboard() {
   const cachedUser = SessionStore.getUser();
@@ -33,21 +36,8 @@ export default function DentistDashboard() {
 
   const activeCount = offers.filter((o) => o.status === 'Pending' || o.status === 'Countered').length;
 
-  const badgeClass = (status: Offer['status']) => {
-    switch (status) {
-      case 'Accepted':
-        return 'bg-secondary-container text-on-secondary-container border-secondary-border';
-      case 'Declined':
-        return 'bg-error-container text-on-error-container border-error-border';
-      case 'Countered':
-        return 'bg-warning-container text-warning border-warning-border';
-      default:
-        return 'bg-surface-muted text-ink border-outline-variant';
-    }
-  };
-
   return (
-    <div className="bg-surface text-ink font-body-md min-h-screen pb-24">
+    <div className="bg-surface text-ink min-h-screen pb-24">
       <AppHeader
         homeTo="/dashboard"
         rightSlot={
@@ -69,15 +59,7 @@ export default function DentistDashboard() {
       />
 
       <main className="max-w-7xl mx-auto px-4 md:px-8 pt-6 md:pt-8 space-y-8">
-        {errorMsg && (
-          <div
-            className="p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-            role="alert"
-          >
-            <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        <StatusBanner variant="error" message={errorMsg} />
 
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="md:col-span-2 bg-surface-card border border-outline-variant p-6 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -185,7 +167,7 @@ export default function DentistDashboard() {
                           {offer.role}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold uppercase ${badgeClass(
+                          className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold uppercase ${getOfferStatusBadgeClass(
                             offer.status
                           )}`}
                         >
@@ -274,18 +256,12 @@ export default function DentistDashboard() {
         </section>
       </main>
 
-      <nav className="fixed bottom-0 left-0 w-full z-50 h-16 pb-safe flex justify-around items-center px-4 bg-surface/90 backdrop-blur-md md:hidden border-t border-outline-variant">
-        <Link to="/dashboard" className="flex flex-col items-center justify-center min-h-[44px] min-w-[64px] text-primary-ink">
-          <span className="material-symbols-outlined text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-            dashboard
-          </span>
-          <span className="text-[11px] font-semibold mt-0.5">Dashboard</span>
-        </Link>
-        <Link to="/profile/dentist" className="flex flex-col items-center justify-center min-h-[44px] min-w-[64px] text-ink-muted hover:text-ink">
-          <span className="material-symbols-outlined text-[22px]">account_circle</span>
-          <span className="text-[11px] font-medium mt-0.5">Profile</span>
-        </Link>
-      </nav>
+      <MobileBottomNav
+        items={[
+          { to: '/dashboard', icon: 'dashboard', label: 'Dashboard', active: true },
+          { to: '/profile/dentist', icon: 'account_circle', label: 'Profile', active: false },
+        ]}
+      />
     </div>
   );
 }

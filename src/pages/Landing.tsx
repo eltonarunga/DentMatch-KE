@@ -7,7 +7,7 @@ export default function Landing() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   return (
-    <div className="bg-surface text-ink font-body-md overflow-x-hidden min-h-screen flex flex-col">
+    <div className="bg-surface text-ink overflow-x-hidden min-h-screen flex flex-col">
       <AppHeader
         homeTo="/"
         rightSlot={
@@ -113,7 +113,7 @@ export default function Landing() {
                 <div className="flex items-center justify-between border-b border-outline-variant pb-4">
                   <div>
                     <p className="text-label-md uppercase tracking-wider text-ink-muted">Live Benchmark</p>
-                    <p className="font-headline-sm text-ink mt-0.5">Nairobi Locum Clearing Rate</p>
+                    <p className="text-headline-sm text-ink mt-0.5">Nairobi Locum Clearing Rate</p>
                   </div>
                   <span className="font-mono tabular-nums text-xs font-semibold px-2.5 py-1 rounded-md bg-primary-container text-on-primary-container">
                     KMPDC CAP 253

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import StatusBanner from '../components/StatusBanner';
 import { SessionStore } from '../lib/dataStore';
 import { ApiService, type Dentist, type DentistDocument, type KMPDCVerificationResult } from '../lib/api';
 
@@ -181,7 +182,7 @@ export default function DentistOnboarding() {
   };
 
   return (
-    <div className="bg-surface text-ink font-body-md min-h-screen flex flex-col">
+    <div className="bg-surface text-ink min-h-screen flex flex-col">
       <AppHeader
         homeTo="/dashboard"
         maxWidthClass="max-w-2xl"
@@ -215,15 +216,7 @@ export default function DentistOnboarding() {
           </div>
         </div>
 
-        {errorMsg && (
-          <div
-            className="mb-4 p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-            role="alert"
-          >
-            <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        <StatusBanner variant="error" message={errorMsg} className="mb-4" />
 
         <div className="space-y-6 flex-grow flex flex-col">
           {step === 1 && (

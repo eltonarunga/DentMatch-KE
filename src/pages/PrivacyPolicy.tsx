@@ -5,7 +5,7 @@ import Footer from '../components/Footer';
 
 export default function PrivacyPolicy() {
   return (
-    <div className="bg-surface text-ink font-body-md min-h-screen flex flex-col">
+    <div className="bg-surface text-ink min-h-screen flex flex-col">
       <AppHeader
         homeTo="/"
         rightSlot={

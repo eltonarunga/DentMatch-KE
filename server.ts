@@ -3,7 +3,15 @@ import crypto from "crypto";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
-import { createServer as createViteServer } from "vite";
+import type {
+  UserRole,
+  DentistDocument,
+  Dentist,
+  ClinicProfile,
+  Offer,
+  KMPDCRecord,
+} from "./src/lib/types";
+import { formatOfferRate } from "./src/lib/format";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,92 +30,13 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
 app.use(express.json({ limit: "2mb" }));
 
 // ----------------------------------------------------
-// DOMAIN INTERFACES
+// SERVER-SPECIFIC STORAGE & AUTH TYPES
 // ----------------------------------------------------
-export type UserRole = "dentist" | "clinic";
-
-export interface DentistDocumentRecord {
-  id: string;
-  name: string;
-  type: string;
-  sizeBytes: number;
-  uploadedAt: string;
-  status: "Verified" | "Pending Review";
-}
-
-export interface DentistRecord {
-  id: string;
-  name: string;
+export interface DentistRecord extends Dentist {
   phone: string;
-  specialty: string;
-  location: string;
-  experience: string;
-  expectedSalary: string;
-  license: string;
-  rating: number;
-  avatarInitials: string;
-  isVerified: boolean;
   verificationStatus: "Verified" | "Pending Manual Review" | "Unverified";
   isVisible: boolean;
-  status: "Available" | "In Locum" | "Off-Duty";
-  bio: string;
-  education: {
-    degree: string;
-    school: string;
-    year: string;
-  };
-  history: Array<{
-    role: string;
-    clinic: string;
-    duration: string;
-  }>;
-  equipment: string[];
-  documents: DentistDocumentRecord[];
-  locumDailyRate: number;
-  permanentMonthlyRate: number;
-}
-
-export interface ClinicRecord {
-  id: string;
-  name: string;
-  location: string;
-  phone: string;
-  email: string;
-  kmpdc: string;
-  chairs: string;
-  equipment: string[];
-  isVerified: boolean;
-}
-
-export interface OfferRecord {
-  id: string;
-  dentistId: string;
-  dentistName: string;
-  clinicId: string;
-  clinicName: string;
-  clinicLocation: string;
-  clinicPhone: string;
-  role: string;
-  dates: string;
-  rate: string;
-  salaryValue: number;
-  positionType: "locum" | "permanent";
-  selectedDays: string[];
-  equipment: string[];
-  timeAgo: string;
-  status: "Pending" | "Accepted" | "Declined" | "Countered";
-  additionalNotes: string;
-  escrowStatus: "None" | "Holding" | "Released" | "Refunded";
-  escrowAmount?: number;
-  mpesaCheckoutRequestId?: string;
-  mpesaReceiptNumber?: string;
-  counterOffer?: {
-    proposedRate: string;
-    proposedDays: string[];
-    note: string;
-    timestamp: string;
-  };
-  createdAt: string;
+  documents: DentistDocument[];
 }
 
 export interface MpesaTransactionRecord {
@@ -122,20 +51,10 @@ export interface MpesaTransactionRecord {
   createdAt: string;
 }
 
-export interface KMPDCRecord {
-  licenseNumber: string;
-  practitionerName: string;
-  specialty: string;
-  qualifications: string;
-  registrationYear: string;
-  status: "Active" | "Suspended" | "Pending Renewal";
-  county: string;
-}
-
 interface PersistedDatabase {
   dentists: DentistRecord[];
-  clinics: ClinicRecord[];
-  offers: OfferRecord[];
+  clinics: ClinicProfile[];
+  offers: Offer[];
   mpesaTransactions: Record<string, MpesaTransactionRecord>;
 }
 
@@ -580,11 +499,19 @@ function maskDentistForViewer(dentist: DentistRecord, auth?: AuthPayload): Omit<
   return publicFields;
 }
 
-function serializeOffer(offer: OfferRecord): OfferRecord {
+function serializeOffer(offer: Offer): Offer {
   return {
     ...offer,
     timeAgo: formatTimeAgo(offer.createdAt),
   };
+}
+
+function findOfferIndexOr404(id: string, res: Response): number {
+  const index = db.offers.findIndex((o) => o.id === id);
+  if (index === -1) {
+    res.status(404).json({ error: "Offer not found" });
+  }
+  return index;
 }
 
 // ----------------------------------------------------
@@ -1044,7 +971,7 @@ app.post(
       return;
     }
 
-    const doc: DentistDocumentRecord = {
+    const doc: DentistDocument = {
       id: `doc-${Date.now()}`,
       name: path.basename(name),
       type: type || "application/octet-stream",
@@ -1079,8 +1006,8 @@ app.patch("/api/clinics/me", requireAuth, requireRole("clinic"), (req: Authentic
   }
 
   const current = db.clinics[index];
-  const body = req.body as Partial<ClinicRecord>;
-  const updated: ClinicRecord = { ...current };
+  const body = req.body as Partial<ClinicProfile>;
+  const updated: ClinicProfile = { ...current };
 
   if (typeof body.name === "string" && body.name.trim()) updated.name = body.name.trim();
   if (typeof body.location === "string" && body.location.trim()) updated.location = body.location.trim();
@@ -1118,11 +1045,9 @@ app.get("/api/offers", requireAuth, (req: AuthenticatedRequest, res: Response) =
 
 app.get("/api/offers/:id", requireAuth, (req: AuthenticatedRequest, res: Response) => {
   const auth = req.auth!;
-  const offer = db.offers.find((o) => o.id === req.params.id);
-  if (!offer) {
-    res.status(404).json({ error: "Offer not found" });
-    return;
-  }
+  const index = findOfferIndexOr404(req.params.id, res);
+  if (index === -1) return;
+  const offer = db.offers[index];
 
   const isParticipant =
     (auth.role === "dentist" && offer.dentistId === auth.dentistId) ||
@@ -1191,7 +1116,7 @@ app.post("/api/offers", requireAuth, requireRole("clinic"), (req: AuthenticatedR
     return;
   }
 
-  let escrowStatus: OfferRecord["escrowStatus"] = "None";
+  let escrowStatus: Offer["escrowStatus"] = "None";
   let escrowAmount = 0;
   let mpesaReceiptNumber: string | undefined;
 
@@ -1209,7 +1134,7 @@ app.post("/api/offers", requireAuth, requireRole("clinic"), (req: AuthenticatedR
   }
 
   const nowIso = new Date().toISOString();
-  const newOffer: OfferRecord = {
+  const newOffer: Offer = {
     id: `offer-${Date.now()}`,
     dentistId: dentist.id,
     dentistName: dentist.name,
@@ -1219,10 +1144,7 @@ app.post("/api/offers", requireAuth, requireRole("clinic"), (req: AuthenticatedR
     clinicPhone: clinic.phone,
     role: resolvedType === "locum" ? "Locum" : "Permanent",
     dates: resolvedDates,
-    rate:
-      resolvedType === "locum"
-        ? `KES ${numericSalary.toLocaleString()} / day`
-        : `KES ${numericSalary.toLocaleString()} / month`,
+    rate: formatOfferRate(numericSalary, resolvedType),
     salaryValue: numericSalary,
     positionType: resolvedType,
     selectedDays: Array.isArray(selectedDays) && selectedDays.length > 0 ? selectedDays : ["Mon", "Tue", "Wed", "Thu", "Fri"],
@@ -1249,11 +1171,8 @@ app.post("/api/offers", requireAuth, requireRole("clinic"), (req: AuthenticatedR
 });
 
 app.patch("/api/offers/:id", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
-  const index = db.offers.findIndex((o) => o.id === req.params.id);
-  if (index === -1) {
-    res.status(404).json({ error: "Offer not found" });
-    return;
-  }
+  const index = findOfferIndexOr404(req.params.id, res);
+  if (index === -1) return;
   const existing = db.offers[index];
   if (existing.clinicId !== req.auth!.clinicId) {
     res.status(403).json({ error: "You can only edit offers created by your clinic." });
@@ -1277,10 +1196,7 @@ app.patch("/api/offers/:id", requireAuth, requireRole("clinic"), (req: Authentic
       return;
     }
     existing.salaryValue = numeric;
-    existing.rate =
-      existing.positionType === "locum"
-        ? `KES ${numeric.toLocaleString()} / day`
-        : `KES ${numeric.toLocaleString()} / month`;
+    existing.rate = formatOfferRate(numeric, existing.positionType);
     if (existing.escrowStatus === "Holding") {
       existing.escrowAmount = numeric;
     }
@@ -1300,11 +1216,8 @@ app.patch("/api/offers/:id", requireAuth, requireRole("clinic"), (req: Authentic
 });
 
 app.delete("/api/offers/:id", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
-  const index = db.offers.findIndex((o) => o.id === req.params.id);
-  if (index === -1) {
-    res.status(404).json({ error: "Offer not found" });
-    return;
-  }
+  const index = findOfferIndexOr404(req.params.id, res);
+  if (index === -1) return;
   if (db.offers[index].clinicId !== req.auth!.clinicId) {
     res.status(403).json({ error: "You can only delete offers created by your clinic." });
     return;
@@ -1323,11 +1236,8 @@ app.patch("/api/offers/:id/status", requireAuth, requireRole("dentist"), (req: A
     return;
   }
 
-  const index = db.offers.findIndex((o) => o.id === id);
-  if (index === -1) {
-    res.status(404).json({ error: "Offer not found" });
-    return;
-  }
+  const index = findOfferIndexOr404(id, res);
+  if (index === -1) return;
 
   const offer = db.offers[index];
   if (offer.dentistId !== req.auth!.dentistId) {
@@ -1349,11 +1259,8 @@ app.patch("/api/offers/:id/status", requireAuth, requireRole("dentist"), (req: A
 });
 
 app.post("/api/offers/:id/release-escrow", requireAuth, requireRole("clinic"), (req: AuthenticatedRequest, res: Response) => {
-  const index = db.offers.findIndex((o) => o.id === req.params.id);
-  if (index === -1) {
-    res.status(404).json({ error: "Offer not found" });
-    return;
-  }
+  const index = findOfferIndexOr404(req.params.id, res);
+  if (index === -1) return;
 
   const offer = db.offers[index];
   if (offer.clinicId !== req.auth!.clinicId) {
@@ -1378,11 +1285,8 @@ app.post("/api/offers/:id/counter", requireAuth, requireRole("dentist"), (req: A
     note?: string;
   };
 
-  const index = db.offers.findIndex((o) => o.id === id);
-  if (index === -1) {
-    res.status(404).json({ error: "Offer not found" });
-    return;
-  }
+  const index = findOfferIndexOr404(id, res);
+  if (index === -1) return;
 
   const offer = db.offers[index];
   if (offer.dentistId !== req.auth!.dentistId) {
@@ -1563,6 +1467,7 @@ app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: 
 // ----------------------------------------------------
 async function startServer() {
   if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",

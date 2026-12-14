@@ -10,24 +10,18 @@
 :root {
   color-scheme: light;
 
-  /* 60% Primary Canvas & Structural Grayscale */
   --dm-surface: #ffffff;
   --dm-surface-card: #ffffff;
   --dm-surface-subtle: #f9fafb;
   --dm-surface-muted: #f3f4f6;
   --dm-surface-hover: #e5e7eb;
-  --dm-surface-strong: #d1d5db;
 
-  /* Ink */
   --dm-ink: #111111;
   --dm-ink-muted: #6b7280;
-  --dm-ink-subtle: #6b7280;
 
-  /* Hairline & Input Borders */
   --dm-border: #e5e7eb;
   --dm-border-strong: #d1d5db;
 
-  /* 10% Electric Blue Accent */
   --dm-primary: #2563eb;
   --dm-primary-hover: #1d4ed8;
   --dm-on-primary: #ffffff;
@@ -35,11 +29,9 @@
   --dm-primary-container: #eff6ff;
   --dm-on-primary-container: #1d4ed8;
 
-  /* Inverse Surface (CTA Band / Highlight Cards) */
   --dm-inverse-surface: #111111;
   --dm-inverse-on-surface: #ffffff;
 
-  /* Clinical & Escrow Semantic Status */
   --dm-verified: #15803d;
   --dm-verified-bg: #f0fdf4;
   --dm-verified-border: #bbf7d0;
@@ -54,24 +46,18 @@
 .dark {
   color-scheme: dark;
 
-  /* 60% Deep Obsidian Canvas & Structural Surfaces */
   --dm-surface: #111111;
   --dm-surface-card: #161618;
   --dm-surface-subtle: #18181b;
   --dm-surface-muted: #1f1f23;
   --dm-surface-hover: #27272a;
-  --dm-surface-strong: #3f3f46;
 
-  /* Ink */
   --dm-ink: #ffffff;
   --dm-ink-muted: #9ca3af;
-  --dm-ink-subtle: #6b7280;
 
-  /* Hairline & Input Borders */
   --dm-border: #27272a;
   --dm-border-strong: #3f3f46;
 
-  /* 10% Electric Blue Accent (Accessible Ink on Dark) */
   --dm-primary: #2563eb;
   --dm-primary-hover: #3b82f6;
   --dm-on-primary: #ffffff;
@@ -79,11 +65,9 @@
   --dm-primary-container: #172554;
   --dm-on-primary-container: #93c5fd;
 
-  /* Inverse / Grounded Section */
   --dm-inverse-surface: #18181b;
   --dm-inverse-on-surface: #ffffff;
 
-  /* Clinical & Escrow Semantic Status */
   --dm-verified: #4ade80;
   --dm-verified-bg: #052e16;
   --dm-verified-border: #166534;
@@ -96,24 +80,15 @@
 }
 
 @theme inline {
-  --color-background: var(--dm-surface);
   --color-surface: var(--dm-surface);
   --color-surface-card: var(--dm-surface-card);
   --color-surface-subtle: var(--dm-surface-subtle);
   --color-surface-muted: var(--dm-surface-muted);
   --color-surface-hover: var(--dm-surface-hover);
-  --color-surface-container-lowest: var(--dm-surface-card);
-  --color-surface-container-low: var(--dm-surface-subtle);
-  --color-surface-container: var(--dm-surface-muted);
-  --color-surface-container-high: var(--dm-surface-hover);
-  --color-surface-container-highest: var(--dm-surface-strong);
-  --color-surface-variant: var(--dm-surface-hover);
 
   --color-ink: var(--dm-ink);
   --color-ink-muted: var(--dm-ink-muted);
-  --color-ink-subtle: var(--dm-ink-subtle);
-  --color-on-surface: var(--dm-ink);
-  --color-on-surface-variant: var(--dm-ink-muted);
+  --color-ink-subtle: #6b7280;
 
   --color-outline: var(--dm-border-strong);
   --color-outline-variant: var(--dm-border);
@@ -124,23 +99,17 @@
   --color-primary-ink: var(--dm-primary-ink);
   --color-primary-container: var(--dm-primary-container);
   --color-on-primary-container: var(--dm-on-primary-container);
-  --color-primary-fixed: var(--dm-primary-container);
-  --color-primary-fixed-dim: var(--dm-primary-ink);
 
   --color-secondary: var(--dm-verified);
-  --color-on-secondary: #ffffff;
   --color-secondary-container: var(--dm-verified-bg);
   --color-on-secondary-container: var(--dm-verified);
   --color-secondary-border: var(--dm-verified-border);
-  --color-secondary-fixed: var(--dm-verified-bg);
-  --color-secondary-fixed-dim: var(--dm-verified);
 
   --color-warning: var(--dm-warning);
   --color-warning-container: var(--dm-warning-bg);
   --color-warning-border: var(--dm-warning-border);
 
   --color-error: var(--dm-error);
-  --color-on-error: #ffffff;
   --color-error-container: var(--dm-error-bg);
   --color-on-error-container: var(--dm-error);
   --color-error-border: var(--dm-error-border);
@@ -152,11 +121,9 @@
   --font-display: 'Manrope', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --spacing-margin-mobile: 16px;
   --spacing-pb-safe: env(safe-area-inset-bottom);
 }
 
-/* Typography Hierarchy */
 .text-display-lg {
   font-family: var(--font-display);
   font-size: clamp(2.125rem, 4vw, 3.25rem);
@@ -212,20 +179,6 @@
   font-weight: 600;
 }
 
-.font-display-lg,
-.font-display-lg-mobile,
-.font-headline-lg-mobile,
-.font-headline-md,
-.font-headline-lg,
-.font-headline-sm {
-  font-family: var(--font-display);
-}
-.font-body-lg,
-.font-body-md,
-.font-label-md {
-  font-family: var(--font-sans);
-}
-
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -260,7 +213,6 @@ body {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-/* Subtle Electric Blue Radial Halo for Landing Hero */
 .hero-surface {
   background-color: var(--dm-surface);
   background-image: radial-gradient(
@@ -284,17 +236,6 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--dm-border-strong);
-  border-radius: 10px;
 }
 
 @media (prefers-reduced-motion: reduce) {

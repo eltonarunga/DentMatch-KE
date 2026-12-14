@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import DentistCvModal from '../components/DentistCvModal';
+import MobileBottomNav from '../components/MobileBottomNav';
+import StatusBanner from '../components/StatusBanner';
 import { SessionStore } from '../lib/dataStore';
 import { ApiService, type ClinicProfile as ClinicProfileData, type Dentist, type Offer } from '../lib/api';
+import { getOfferStatusBadgeClass } from '../lib/format';
 
 export default function ClinicProfile() {
   const navigate = useNavigate();
@@ -163,7 +167,7 @@ export default function ClinicProfile() {
   };
 
   return (
-    <div className="bg-surface text-ink font-body-md min-h-screen pb-24">
+    <div className="bg-surface text-ink min-h-screen pb-24">
       <AppHeader
         homeTo="/browse"
         maxWidthClass="max-w-4xl"
@@ -186,21 +190,8 @@ export default function ClinicProfile() {
       />
 
       <main className="max-w-4xl mx-auto px-4 md:px-8 pt-6 md:pt-10">
-        {errorMsg && (
-          <div
-            className="mb-4 p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-            role="alert"
-          >
-            <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
-        {statusMsg && (
-          <div className="mb-4 p-3.5 rounded-xl bg-secondary-container border border-secondary-border text-on-secondary-container text-xs font-semibold flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px]">check_circle</span>
-            <span>{statusMsg}</span>
-          </div>
-        )}
+        <StatusBanner variant="error" message={errorMsg} className="mb-4" />
+        <StatusBanner variant="success" message={statusMsg} className="mb-4" />
 
         <section className="bg-surface-card border border-outline-variant rounded-2xl p-6 md:p-8 mb-6">
           <div className="flex flex-col md:flex-row gap-6 md:items-start">
@@ -485,13 +476,9 @@ export default function ClinicProfile() {
                         View CV
                       </button>
                       <span
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono uppercase font-semibold tracking-wider ${
-                          offer.status === 'Accepted'
-                            ? 'bg-secondary-container text-on-secondary-container border-secondary-border'
-                            : offer.status === 'Declined'
-                            ? 'bg-error-container text-on-error-container border-error-border'
-                            : 'bg-surface-card text-ink border-outline-variant'
-                        }`}
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono uppercase font-semibold tracking-wider ${getOfferStatusBadgeClass(
+                          offer.status
+                        )}`}
                       >
                         {offer.status}
                       </span>
@@ -637,120 +624,14 @@ export default function ClinicProfile() {
         </div>
       )}
 
-      {selectedCv && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`CV snapshot for ${selectedCv.name}`}
-          className="fixed inset-0 bg-black/70 z-[100] flex items-center justify-center p-4 backdrop-blur-xs"
-        >
-          <div className="bg-surface-card border border-outline-variant w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="px-5 py-4 border-b border-outline-variant flex justify-between items-center">
-              <h2 className="text-headline-sm text-ink">Dentist CV Snapshot</h2>
-              <button
-                type="button"
-                aria-label="Close CV snapshot"
-                onClick={() => setSelectedCv(null)}
-                className="text-ink-muted hover:text-ink hover:bg-surface-muted rounded-xl min-h-[44px] min-w-[44px] flex items-center justify-center"
-              >
-                <span className="material-symbols-outlined">close</span>
-              </button>
-            </div>
+      <DentistCvModal dentist={selectedCv} onClose={() => setSelectedCv(null)} />
 
-            <div className="p-6 overflow-y-auto space-y-6">
-              <div className="flex items-start gap-4">
-                <div className="w-14 h-14 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-mono font-bold text-lg shrink-0">
-                  {selectedCv.avatarInitials || <span className="material-symbols-outlined text-3xl">account_circle</span>}
-                </div>
-                <div>
-                  <h3 className="text-headline-md text-ink flex items-center gap-2">
-                    <span>{selectedCv.name}</span>
-                    {selectedCv.isVerified && (
-                      <span
-                        className="material-symbols-outlined text-secondary text-[20px]"
-                        style={{ fontVariationSettings: "'FILL' 1" }}
-                      >
-                        verified
-                      </span>
-                    )}
-                  </h3>
-                  <p className="text-primary-ink font-semibold uppercase tracking-wider text-xs mt-0.5">
-                    {selectedCv.specialty}
-                  </p>
-                  <p className="text-xs text-ink-muted flex items-center gap-1 mt-1">
-                    <span className="material-symbols-outlined text-[15px]">location_on</span> {selectedCv.location}
-                  </p>
-                  {selectedCv.phone && (
-                    <p className="font-mono text-xs text-secondary font-semibold mt-1">
-                      Direct Line: {selectedCv.phone}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-surface-subtle p-4 rounded-xl border border-outline-variant">
-                  <p className="text-[11px] text-ink-muted mb-1 uppercase tracking-wider font-semibold">Experience</p>
-                  <p className="font-mono tabular-nums text-headline-sm text-ink">{selectedCv.experience}</p>
-                </div>
-                <div className="bg-surface-subtle p-4 rounded-xl border border-outline-variant">
-                  <p className="text-[11px] text-ink-muted mb-1 uppercase tracking-wider font-semibold">KMPDC License</p>
-                  <p className="font-mono text-headline-sm text-secondary">{selectedCv.license}</p>
-                </div>
-              </div>
-
-              <div>
-                <h4 className="font-semibold text-xs mb-2 pb-1.5 border-b border-outline-variant text-ink uppercase tracking-wider">
-                  Education
-                </h4>
-                <p className="font-semibold text-sm text-ink">{selectedCv.education.degree}</p>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  {selectedCv.education.school} · {selectedCv.education.year}
-                </p>
-              </div>
-
-              <div>
-                <h4 className="font-semibold text-xs mb-2 pb-1.5 border-b border-outline-variant text-ink uppercase tracking-wider">
-                  Proficient Equipment
-                </h4>
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {selectedCv.equipment.map((eq) => (
-                    <span
-                      key={eq}
-                      className="bg-surface-subtle text-ink px-2.5 py-1 rounded-md text-xs border border-outline-variant"
-                    >
-                      {eq}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-outline-variant bg-surface-card flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedCv(null)}
-                className="px-6 min-h-[44px] font-semibold border border-outline-variant text-ink rounded-xl hover:bg-surface-muted text-sm"
-              >
-                Close Snapshot
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <nav className="fixed bottom-0 left-0 w-full z-50 h-16 pb-safe flex justify-around items-center px-4 bg-surface/90 backdrop-blur-md md:hidden border-t border-outline-variant">
-        <Link to="/browse" className="flex flex-col items-center justify-center min-h-[44px] min-w-[64px] text-ink-muted hover:text-ink">
-          <span className="material-symbols-outlined text-[22px]">person_search</span>
-          <span className="text-[11px] font-medium mt-0.5">Browse</span>
-        </Link>
-        <Link to="/profile/clinic" className="flex flex-col items-center justify-center min-h-[44px] min-w-[64px] text-primary-ink">
-          <span className="material-symbols-outlined text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-            domain
-          </span>
-          <span className="text-[11px] font-semibold mt-0.5">Profile</span>
-        </Link>
-      </nav>
+      <MobileBottomNav
+        items={[
+          { to: '/browse', icon: 'person_search', label: 'Browse', active: false },
+          { to: '/profile/clinic', icon: 'domain', label: 'Profile', active: true },
+        ]}
+      />
     </div>
   );
 }

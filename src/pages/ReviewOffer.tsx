@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import StatusBanner from '../components/StatusBanner';
 import { ApiService, type Offer } from '../lib/api';
+import { formatOfferRate } from '../lib/format';
 
 export default function ReviewOffer() {
   const navigate = useNavigate();
@@ -113,10 +115,7 @@ export default function ReviewOffer() {
     setIsCountering(true);
     setErrorMsg('');
     try {
-      const formattedRate =
-        offer.positionType === 'locum'
-          ? `KES ${Number(counterRate).toLocaleString()} / day`
-          : `KES ${Number(counterRate).toLocaleString()} / month`;
+      const formattedRate = formatOfferRate(Number(counterRate), offer.positionType);
 
       const res = await ApiService.counterOffer(offer.id, {
         proposedRate: formattedRate,
@@ -134,7 +133,7 @@ export default function ReviewOffer() {
   };
 
   return (
-    <div className="bg-surface text-ink font-body-md min-h-screen pb-16">
+    <div className="bg-surface text-ink min-h-screen pb-16">
       <AppHeader
         homeTo="/dashboard"
         backTo="/dashboard"
@@ -150,15 +149,7 @@ export default function ReviewOffer() {
       />
 
       <main className="max-w-3xl mx-auto px-4 py-6 md:py-10">
-        {errorMsg && (
-          <div
-            className="mb-4 p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-            role="alert"
-          >
-            <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        <StatusBanner variant="error" message={errorMsg} className="mb-4" />
 
         <div className="bg-surface-card border border-outline-variant rounded-2xl p-5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">

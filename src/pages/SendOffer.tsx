@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import StatusBanner from '../components/StatusBanner';
 import { SessionStore } from '../lib/dataStore';
 import { ApiService, type ClinicProfile, type Dentist } from '../lib/api';
+import { formatOfferRate } from '../lib/format';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -147,7 +149,7 @@ export default function SendOffer() {
   };
 
   return (
-    <div className="bg-surface font-body-md text-ink min-h-screen">
+    <div className="bg-surface text-ink min-h-screen">
       <AppHeader
         homeTo="/browse"
         backTo="/browse"
@@ -223,7 +225,7 @@ export default function SendOffer() {
               <div className="flex justify-between border-b border-outline-variant pb-2">
                 <span className="text-ink-muted">Compensation:</span>
                 <span className="font-mono tabular-nums font-bold text-primary-ink">
-                  KES {Number(salary).toLocaleString()} {positionType === 'locum' ? '/ day' : '/ month'}
+                  {formatOfferRate(Number(salary), positionType)}
                 </span>
               </div>
               {enableEscrow && positionType === 'locum' && (
@@ -267,15 +269,7 @@ export default function SendOffer() {
               </p>
             </div>
 
-            {errorMsg && (
-              <div
-                className="mb-5 p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-                role="alert"
-              >
-                <span className="material-symbols-outlined text-[18px]">error</span>
-                <span>{errorMsg}</span>
-              </div>
-            )}
+            <StatusBanner variant="error" message={errorMsg} className="mb-5" />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <form className="lg:col-span-8 space-y-5" onSubmit={handleSubmit}>

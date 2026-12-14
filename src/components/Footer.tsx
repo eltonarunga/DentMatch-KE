@@ -10,7 +10,7 @@ export default function Footer() {
             <span className="w-7 h-7 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0">
               <span className="material-symbols-outlined text-[16px]">medical_services</span>
             </span>
-            <span className="font-headline-sm text-headline-sm text-ink">DentMatch KE</span>
+            <span className="text-headline-sm text-ink">DentMatch KE</span>
           </div>
           <p className="text-body-md text-ink-muted leading-relaxed max-w-xs">
             Direct reverse-recruitment infrastructure for KMPDC-verified dental professionals and clinics across Kenya.

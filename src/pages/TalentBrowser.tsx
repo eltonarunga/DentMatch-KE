@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import DentistCvModal from '../components/DentistCvModal';
+import MobileBottomNav from '../components/MobileBottomNav';
+import StatusBanner from '../components/StatusBanner';
 import { ApiService, type Dentist, type MarketAnalytics } from '../lib/api';
 
 const SPECIALTIES = [
@@ -112,7 +115,7 @@ export default function TalentBrowser() {
   const hasActiveFilters = selectedSpecialties.length > 0 || selectedLocations.length > 0 || searchQuery !== '';
 
   return (
-    <div className="bg-surface text-ink font-body-md min-h-screen pb-24">
+    <div className="bg-surface text-ink min-h-screen pb-24">
       <AppHeader
         homeTo="/browse"
         rightSlot={
@@ -313,15 +316,7 @@ export default function TalentBrowser() {
           </div>
         </section>
 
-        {errorMsg && (
-          <div
-            className="mb-5 p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-            role="alert"
-          >
-            <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        <StatusBanner variant="error" message={errorMsg} className="mb-5" />
 
         <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {loading ? (
@@ -491,160 +486,14 @@ export default function TalentBrowser() {
         )}
       </main>
 
-      {selectedCv && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`CV for ${selectedCv.name}`}
-          className="fixed inset-0 bg-black/70 z-[100] flex items-center justify-center p-4 backdrop-blur-xs"
-        >
-          <div className="bg-surface-card w-full max-w-2xl rounded-2xl border border-outline-variant overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="px-5 py-4 border-b border-outline-variant flex justify-between items-center">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary-ink">medical_information</span>
-                <h2 className="text-headline-sm text-ink">Practitioner Profile & Credentials</h2>
-              </div>
-              <button
-                type="button"
-                aria-label="Close practitioner profile"
-                onClick={() => setSelectedCv(null)}
-                className="text-ink-muted hover:text-ink hover:bg-surface-muted rounded-xl transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
-              >
-                <span className="material-symbols-outlined text-xl">close</span>
-              </button>
-            </div>
+      <DentistCvModal dentist={selectedCv} onClose={() => setSelectedCv(null)} showSendOfferAction />
 
-            <div className="p-6 overflow-y-auto space-y-6">
-              <div className="flex items-start gap-4">
-                <div className="w-14 h-14 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center shrink-0 font-mono font-bold text-lg">
-                  {selectedCv.avatarInitials || 'DR'}
-                </div>
-                <div>
-                  <h3 className="text-headline-md text-ink flex items-center gap-2">
-                    <span>{selectedCv.name}</span>
-                    <span
-                      className="material-symbols-outlined text-secondary text-[20px]"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
-                    >
-                      verified
-                    </span>
-                  </h3>
-                  <p className="text-primary-ink font-semibold uppercase tracking-wide text-xs mt-0.5">
-                    {selectedCv.specialty}
-                  </p>
-                  <p className="text-xs text-ink-muted flex items-center gap-1 mt-1">
-                    <span className="material-symbols-outlined text-[15px]">location_on</span>
-                    {selectedCv.location}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <div className="bg-surface-subtle p-3.5 rounded-xl border border-outline-variant">
-                  <p className="text-[10px] text-ink-muted uppercase font-semibold tracking-wider">Experience</p>
-                  <p className="font-mono tabular-nums text-base font-bold text-ink mt-0.5">{selectedCv.experience}</p>
-                </div>
-                <div className="bg-surface-subtle p-3.5 rounded-xl border border-outline-variant">
-                  <p className="text-[10px] text-ink-muted uppercase font-semibold tracking-wider">KMPDC License</p>
-                  <p className="font-mono text-base font-bold text-secondary mt-0.5">{selectedCv.license}</p>
-                </div>
-                <div className="bg-surface-subtle p-3.5 rounded-xl border border-outline-variant col-span-2 sm:col-span-1">
-                  <p className="text-[10px] text-ink-muted uppercase font-semibold tracking-wider">Locum Expectation</p>
-                  <p className="font-mono tabular-nums text-base font-bold text-primary-ink mt-0.5">
-                    {selectedCv.expectedSalary}
-                  </p>
-                </div>
-              </div>
-
-              {selectedCv.bio && (
-                <div>
-                  <h4 className="font-semibold text-sm text-ink mb-1.5">Clinical Statement</h4>
-                  <p className="text-xs text-ink-muted leading-relaxed bg-surface-subtle p-3.5 rounded-xl border border-outline-variant">
-                    {selectedCv.bio}
-                  </p>
-                </div>
-              )}
-
-              <div>
-                <h4 className="font-semibold text-sm text-ink mb-2 flex items-center gap-2 border-b border-outline-variant pb-2">
-                  <span className="material-symbols-outlined text-primary-ink text-[18px]">school</span>
-                  <span>Academic Qualifications</span>
-                </h4>
-                <div className="p-3.5 bg-surface-subtle rounded-xl border border-outline-variant">
-                  <p className="font-semibold text-sm text-ink">{selectedCv.education.degree}</p>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    {selectedCv.education.school} · Graduated {selectedCv.education.year}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <h4 className="font-semibold text-sm text-ink mb-2 flex items-center gap-2 border-b border-outline-variant pb-2">
-                  <span className="material-symbols-outlined text-primary-ink text-[18px]">work</span>
-                  <span>Clinical Practice History</span>
-                </h4>
-                <div className="space-y-2">
-                  {selectedCv.history.map((job, idx) => (
-                    <div key={idx} className="p-3.5 bg-surface-subtle rounded-xl border border-outline-variant">
-                      <p className="font-semibold text-sm text-ink">{job.role}</p>
-                      <p className="text-xs text-ink-muted mt-0.5">
-                        {job.clinic} · {job.duration}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h4 className="font-semibold text-sm text-ink mb-2 flex items-center gap-2 border-b border-outline-variant pb-2">
-                  <span className="material-symbols-outlined text-primary-ink text-[18px]">precision_manufacturing</span>
-                  <span>Equipment & Technical Proficiencies</span>
-                </h4>
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedCv.equipment.map((eq: string) => (
-                    <span
-                      key={eq}
-                      className="bg-surface-subtle text-ink px-2.5 py-1 rounded-md text-xs font-medium border border-outline-variant"
-                    >
-                      {eq}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-outline-variant bg-surface-card flex gap-3">
-              <button
-                type="button"
-                onClick={() => setSelectedCv(null)}
-                className="flex-1 min-h-[44px] text-ink font-semibold border border-outline-variant rounded-xl hover:bg-surface-muted transition-colors text-sm"
-              >
-                Close
-              </button>
-              <Link
-                to={`/send-offer?dentistId=${selectedCv.id}`}
-                className="flex-1 min-h-[44px] bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors text-sm"
-              >
-                <span className="material-symbols-outlined text-[18px]">send</span>
-                <span>Send Binding Offer</span>
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <nav className="fixed bottom-0 left-0 w-full z-50 h-16 pb-safe flex justify-around items-center px-4 bg-surface/90 backdrop-blur-md md:hidden border-t border-outline-variant">
-        <Link to="/browse" className="flex flex-col items-center justify-center min-h-[44px] min-w-[64px] text-primary-ink">
-          <span className="material-symbols-outlined text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-            person_search
-          </span>
-          <span className="text-[11px] font-semibold mt-0.5">Talent</span>
-        </Link>
-        <Link to="/profile/clinic" className="flex flex-col items-center justify-center min-h-[44px] min-w-[64px] text-ink-muted hover:text-ink">
-          <span className="material-symbols-outlined text-[22px]">domain</span>
-          <span className="text-[11px] font-medium mt-0.5">My Clinic</span>
-        </Link>
-      </nav>
+      <MobileBottomNav
+        items={[
+          { to: '/browse', icon: 'person_search', label: 'Talent', active: true },
+          { to: '/profile/clinic', icon: 'domain', label: 'My Clinic', active: false },
+        ]}
+      />
     </div>
   );
 }

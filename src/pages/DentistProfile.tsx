@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import MobileBottomNav from '../components/MobileBottomNav';
+import StatusBanner from '../components/StatusBanner';
 import { SessionStore } from '../lib/dataStore';
 import { ApiService, type Dentist } from '../lib/api';
 
@@ -135,7 +137,7 @@ export default function DentistProfile() {
   };
 
   return (
-    <div className="bg-surface text-ink font-body-md min-h-screen pb-24">
+    <div className="bg-surface text-ink min-h-screen pb-24">
       <AppHeader
         homeTo="/dashboard"
         maxWidthClass="max-w-4xl"
@@ -158,21 +160,8 @@ export default function DentistProfile() {
       />
 
       <main className="max-w-4xl mx-auto px-4 md:px-8 pt-6 md:pt-10">
-        {errorMsg && (
-          <div
-            className="mb-4 p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-            role="alert"
-          >
-            <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
-        {statusMsg && (
-          <div className="mb-4 p-3.5 rounded-xl bg-secondary-container border border-secondary-border text-on-secondary-container text-xs font-semibold flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px]">check_circle</span>
-            <span>{statusMsg}</span>
-          </div>
-        )}
+        <StatusBanner variant="error" message={errorMsg} className="mb-4" />
+        <StatusBanner variant="success" message={statusMsg} className="mb-4" />
 
         {loading && !dentist ? (
           <div className="py-16 text-center text-ink-muted">
@@ -453,18 +442,12 @@ export default function DentistProfile() {
         </div>
       </main>
 
-      <nav className="md:hidden fixed bottom-0 left-0 w-full z-50 h-16 pb-safe flex justify-around items-center px-4 bg-surface/90 backdrop-blur-md border-t border-outline-variant">
-        <Link to="/dashboard" className="flex flex-col items-center justify-center min-h-[44px] min-w-[64px] text-ink-muted hover:text-ink">
-          <span className="material-symbols-outlined text-[22px]">dashboard</span>
-          <span className="text-[11px] font-medium mt-0.5">Dashboard</span>
-        </Link>
-        <Link to="/profile/dentist" className="flex flex-col items-center justify-center min-h-[44px] min-w-[64px] text-primary-ink">
-          <span className="material-symbols-outlined text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-            account_circle
-          </span>
-          <span className="text-[11px] font-semibold mt-0.5">Profile</span>
-        </Link>
-      </nav>
+      <MobileBottomNav
+        items={[
+          { to: '/dashboard', icon: 'dashboard', label: 'Dashboard', active: false },
+          { to: '/profile/dentist', icon: 'account_circle', label: 'Profile', active: true },
+        ]}
+      />
     </div>
   );
 }

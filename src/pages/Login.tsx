@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import StatusBanner from '../components/StatusBanner';
 import { ApiService, type UserRole } from '../lib/api';
 
 export default function Login() {
@@ -114,7 +115,7 @@ export default function Login() {
   };
 
   return (
-    <div className="bg-surface text-ink font-body-md flex flex-col min-h-screen">
+    <div className="bg-surface text-ink flex flex-col min-h-screen">
       <AppHeader
         homeTo="/"
         backTo="/"
@@ -175,15 +176,7 @@ export default function Login() {
                 </p>
               </div>
 
-              {errorMsg && (
-                <div
-                  className="p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-                  role="alert"
-                >
-                  <span className="material-symbols-outlined text-[18px]">error</span>
-                  <span>{errorMsg}</span>
-                </div>
-              )}
+              <StatusBanner variant="error" message={errorMsg} />
 
               <button
                 type="submit"
@@ -250,15 +243,7 @@ export default function Login() {
                 ))}
               </div>
 
-              {errorMsg && (
-                <div
-                  className="p-3.5 rounded-xl bg-error-container border border-error-border text-on-error-container text-xs font-medium flex items-center gap-2"
-                  role="alert"
-                >
-                  <span className="material-symbols-outlined text-[18px]">error</span>
-                  <span>{errorMsg}</span>
-                </div>
-              )}
+              <StatusBanner variant="error" message={errorMsg} />
 
               <button
                 type="submit"

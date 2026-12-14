@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 
-export type ThemeMode = 'light' | 'dark';
+type ThemeMode = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'dentmatch-theme';
 
-export function getInitialTheme(): ThemeMode {
+function getInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'light';
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -20,14 +20,9 @@ export function getInitialTheme(): ThemeMode {
   return 'light';
 }
 
-export function applyThemeToDocument(theme: ThemeMode): void {
+function applyThemeToDocument(theme: ThemeMode): void {
   if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  if (theme === 'dark') {
-    root.classList.add('dark');
-  } else {
-    root.classList.remove('dark');
-  }
+  document.documentElement.classList.toggle('dark', theme === 'dark');
 
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   if (themeMeta) {
@@ -36,7 +31,7 @@ export function applyThemeToDocument(theme: ThemeMode): void {
 }
 
 export function useTheme() {
-  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -51,5 +46,5 @@ export function useTheme() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  return { theme, setTheme, toggleTheme };
+  return { theme, toggleTheme };
 }

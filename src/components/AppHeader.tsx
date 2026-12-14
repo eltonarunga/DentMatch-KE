@@ -44,7 +44,7 @@ export default function AppHeader({
             <span className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0">
               <span className="material-symbols-outlined text-[18px]">medical_services</span>
             </span>
-            <span className="font-headline-sm text-headline-sm text-ink truncate">
+            <span className="text-headline-sm text-ink truncate">
               {title || 'DentMatch KE'}
             </span>
           </Link>
