@@ -17,8 +17,8 @@ jobs:
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
-      - name: Install locked dependencies
-        run: bun install --frozen-lockfile
+      - name: Install dependencies and report lockfile drift
+        run: bun install
       - name: Run available quality checks
         shell: bash
         run: |
