@@ -125,6 +125,21 @@ export const stkPushSchema = z.object({
   offerId: z.string().trim().max(100).optional(),
 });
 
+export const createJobSchema = z.object({
+  title: z.string().trim().min(3).max(150),
+  specialty: z.string().trim().min(2).max(100),
+  location: z.string().trim().min(2).max(120),
+  positionType: z.enum(['locum', 'permanent']),
+  salaryMin: z.number().int().min(1000).max(5000000),
+  salaryMax: z.number().int().min(1000).max(5000000),
+  equipment: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
+  description: z.string().trim().max(2000).default(''),
+});
+
+export const applyToJobSchema = z.object({
+  coverNote: z.string().trim().max(1500).default(''),
+});
+
 export function formatZodError(issues: z.ZodIssue[]): string {
   return issues[0]?.message || 'Invalid request data.';
 }
