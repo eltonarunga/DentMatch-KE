@@ -2,47 +2,66 @@
 
 ## 1. System Components
 
-* **Frontend Client:** React 19 + Vite + Tailwind CSS v4 (`src/`). Handles role-guarded routing (`ProtectedRoute`), strict TypeScript domain models (`src/lib/types.ts`), and authenticated REST requests (`src/lib/api.ts`) with `SessionStore` (`src/lib/dataStore.ts`).
-* **Backend API & Persistence (Current Runtime):** Express (`server.ts`) serving both `/api/*` REST endpoints and Vite dev middleware (or static `/dist` bundle in production). Data persists atomically to `.data/db.json` with HMAC-SHA256 signed bearer tokens (`SESSION_SECRET`).
-* **Production Database Target:** Supabase PostgreSQL + Row Level Security (RLS) (`docs/02-SUPABASE_SCHEMA.sql`).
-* **SMS/USSD Gateway:** Africa's Talking API (with configurable `ALLOW_DEMO_OTP` simulation fallback when credentials are absent).
-* **Payments Gateway:** Safaricom Daraja API (Lipa Na M-Pesa STK Push + callback webhook `/api/mpesa/callback`).
-* **Notifications Gateway:** WhatsApp deep-link handshake + SMS/WhatsApp notification triggers.
+* **Frontend:** React 19 + Vite + Tailwind CSS v4. Firebase Google sign-in uses `VITE_FIREBASE_*` environment variables.
+* **API:** Express in `server.ts`. Firebase Admin verifies ID tokens with `FIREBASE_PROJECT_ID`.
+* **Database:** PostgreSQL through Drizzle ORM. Schema, RLS, seed, and backup live under `src/db/`.
+* **Matching:** Deterministic ranking plus optional Gemini rerank through `@google/genai`.
+* **Payments:** Safaricom Daraja STK Push, query, and callback webhook.
+* **Identity documents:** KMPDC registry lookup and dentist credential records.
 
-## 2. Runtime Architecture Diagram
+## 2. Runtime Diagram
 
 ```text
-[ Mobile/Web Browser ]
-        |
-        v (HTTPS + Bearer JWT)
-[ Frontend (React 19 / Vite) ] <--- ProtectedRoute + ApiService + SessionStore
-        |
-        v
-[ Express Backend (server.ts) ]
-   |- HMAC-SHA256 Auth & Role Guards (dentist vs clinic)
-   |- Durable JSON Store (.data/db.json) -> Upgradeable to Supabase Postgres
-   |- KMPDC Registry Verification Engine
-   |- M-Pesa Daraja STK Push & Escrow State Machine
-   |- Phone Privacy Masking (Kenya Data Protection Act 2019)
+[ Browser ]
+    |
+    v
+[ React SPA ]
+    |
+    v  Authorization: Bearer <Firebase ID token>
+[ Express API ]
+    |- Firebase Auth verification
+    |- Role and ownership checks
+    |- Zod validation and rate limits
+    |- PostgreSQL + RLS session settings
+    |- Deterministic / Gemini matching
+    |- Daraja STK Push and idempotent callbacks
 ```
 
 ## 3. Core Data Entities
 
-* **Dentists (`DentistRecord`):** Verified/pending KMPDC license, specialty, county/location, experience, KES daily locum & monthly permanent rates, equipment, uploaded documents, and visibility toggle.
-* **Clinics (`ClinicRecord`):** Clinic name, location, phone, email, KMPDC facility ID, chair count, and equipment list.
-* **Offers (`OfferRecord`):** Links a Clinic to a Dentist (`Pending`, `Countered`, `Accepted`, `Declined`) with optional counter-proposal details and escrow state (`None`, `Holding`, `Released`, `Refunded`).
-* **M-Pesa Transactions (`MpesaTransactionRecord`):** Tracks `CheckoutRequestID`, status (`Pending`, `Completed`, `Failed`), amount, and `mpesaReceiptNumber`.
+* `users`, `dentists`, `clinics`
+* `kmpdc_registry`, `credentials`, `dentist_documents`
+* `jobs`, `job_applications`, `matches`
+* `offers`, `offer_messages`
+* `mpesa_transactions`, `payment_events`
+* `audit_logs`
 
-## 4. Security & Compliance
+See `docs/10-DATABASE.md` for the PostgreSQL decision and `docs/11-DATABASE-RUNBOOK.md` for backup and rollback.
 
-* **Authentication & Ownership:** Every mutation and private read requires a verified HMAC-SHA256 bearer token. Dentists can only edit their own profile/documents and respond to their own offers; clinics can only manage their own clinic profile, edit/withdraw their own offers, and release escrow on accepted shifts.
-* **Input Allowlisting:** `PATCH` handlers explicitly allowlist editable fields and validate numeric ranges, file types/sizes (<= 5MB), and Kenyan phone formats (`+2547XXXXXXXX` / `+2541XXXXXXXX`).
-* **Data Protection:** Practitioner phone numbers are stripped from `GET /api/dentists` and `GET /api/dentists/:id` responses unless the requester is the practitioner themselves or a clinic whose offer the practitioner has `Accepted`.
+## 4. Security
 
-## 5. Third-Party Integration Paths
+* Secrets stay in environment variables. Firebase and Daraja values are not committed.
+* Dentists and clinics can mutate only their own records.
+* Phone numbers stay masked until an offer is accepted.
+* Daraja callbacks require `SAFARICOM_CALLBACK_TOKEN` in production and ignore duplicate payloads.
+* Gemini receives marketplace attributes only. Phone numbers and license files are excluded.
 
-### 5.1 Safaricom Daraja (M-Pesa Escrow)
-* **Flow:** Clinic initiates STK Push via `POST /api/mpesa/stkpush` -> polls `GET /api/mpesa/query/:checkoutRequestId` (or receives Daraja webhook on `POST /api/mpesa/callback`) -> creates offer with `escrowStatus: "Holding"` -> clinic releases funds via `POST /api/offers/:id/release-escrow` after shift completion.
+## 5. Matching Flow
 
-### 5.2 Africa's Talking (Phone OTP)
-* **Flow:** `POST /api/auth/otp/send` validates Kenyan phone format and records a 10-minute expiring OTP with attempt throttling -> `POST /api/auth/otp/verify` issues a signed 24-hour bearer token.
+1. A clinic creates a job with `POST /api/jobs`.
+2. A dentist may apply with `POST /api/jobs/:id/apply`.
+3. The clinic ranks candidates with `POST /api/jobs/:id/matches`.
+4. The API scores visible available dentists, then asks Gemini to rerank when `GEMINI_API_KEY` is set.
+5. If Gemini times out or fails, the deterministic ranking is stored.
+
+## 6. Payments Flow
+
+1. Clinic starts `POST /api/mpesa/stkpush`.
+2. With Daraja credentials, the API calls Safaricom and stores the returned `CheckoutRequestID`.
+3. Safaricom posts to `POST /api/mpesa/callback`.
+4. The callback is token-checked, hashed, and applied once.
+5. A completed transaction can fund locum escrow on `POST /api/offers`.
+
+## 7. Deployment Notes
+
+The current Vercel project serves the Vite frontend. The Express API needs a Node host, PostgreSQL, and the environment variables in `.env.example`. Production schema changes must follow the backup-first runbook.

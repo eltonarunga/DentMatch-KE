@@ -11,6 +11,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
+    "audit": "npm audit --omit=dev --audit-level=high",
     "test": "tsx --test --test-concurrency=1 --test-force-exit tests/**/*.test.ts",
     "check:secrets": "node scripts/check-secrets.mjs",
     "db:migrate": "tsx src/db/migrate.ts",
