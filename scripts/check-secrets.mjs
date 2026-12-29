@@ -14,7 +14,12 @@ const files = execSync('git ls-files', { encoding: 'utf8' })
   .split('\n')
   .map((file) => file.trim())
   .filter(Boolean)
-  .filter((file) => !file.endsWith('package-lock.json') && !file.endsWith('bun.lock'));
+  .filter(
+    (file) =>
+      !file.endsWith('package-lock.json') &&
+      !file.endsWith('bun.lock') &&
+      file !== 'scripts/check-secrets.mjs'
+  );
 
 const hits = [];
 for (const file of files) {

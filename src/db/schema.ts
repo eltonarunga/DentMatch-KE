@@ -39,6 +39,21 @@ export const escrowStatusEnum = pgEnum('escrow_status', [
 ]);
 export const mpesaStatusEnum = pgEnum('mpesa_status', ['Pending', 'Completed', 'Failed']);
 export const kmpdcStatusEnum = pgEnum('kmpdc_status', ['Active', 'Suspended', 'Pending Renewal']);
+export const jobStatusEnum = pgEnum('job_status', ['Open', 'Paused', 'Filled', 'Closed']);
+export const applicationStatusEnum = pgEnum('application_status', [
+  'Submitted',
+  'Shortlisted',
+  'Rejected',
+  'Withdrawn',
+  'Hired',
+]);
+export const matchSourceEnum = pgEnum('match_source', ['deterministic', 'gemini']);
+export const credentialStatusEnum = pgEnum('credential_status', [
+  'Verified',
+  'Pending Manual Review',
+  'Unverified',
+  'Rejected',
+]);
 
 export interface DentistHistoryJsonItem {
   role: string;
@@ -214,6 +229,113 @@ export const mpesaTransactions = pgTable(
   (table) => [index('idx_mpesa_transactions_clinic_id').on(table.clinicId)]
 );
 
+export const credentials = pgTable(
+  'credentials',
+  {
+    id: text('id').primaryKey(),
+    dentistId: text('dentist_id')
+      .notNull()
+      .references(() => dentists.id, { onDelete: 'cascade' }),
+    licenseNumber: text('license_number').notNull(),
+    issuingBody: text('issuing_body').notNull().default('KMPDC'),
+    status: credentialStatusEnum('status').notNull().default('Unverified'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_credentials_dentist_id').on(table.dentistId),
+    index('idx_credentials_license_number').on(table.licenseNumber),
+  ]
+);
+
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: text('id').primaryKey(),
+    clinicId: text('clinic_id')
+      .notNull()
+      .references(() => clinics.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    specialty: text('specialty').notNull(),
+    location: text('location').notNull(),
+    positionType: positionTypeEnum('position_type').notNull(),
+    salaryMin: integer('salary_min').notNull(),
+    salaryMax: integer('salary_max').notNull(),
+    equipment: jsonb('equipment').$type<string[]>().notNull().default([]),
+    description: text('description').notNull().default(''),
+    status: jobStatusEnum('status').notNull().default('Open'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_jobs_clinic_id').on(table.clinicId),
+    index('idx_jobs_status_specialty').on(table.status, table.specialty),
+  ]
+);
+
+export const jobApplications = pgTable(
+  'job_applications',
+  {
+    id: text('id').primaryKey(),
+    jobId: text('job_id')
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    dentistId: text('dentist_id')
+      .notNull()
+      .references(() => dentists.id, { onDelete: 'cascade' }),
+    status: applicationStatusEnum('status').notNull().default('Submitted'),
+    coverNote: text('cover_note').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_job_applications_job_id').on(table.jobId),
+    index('idx_job_applications_dentist_id').on(table.dentistId),
+  ]
+);
+
+export const matches = pgTable(
+  'matches',
+  {
+    id: text('id').primaryKey(),
+    jobId: text('job_id')
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    dentistId: text('dentist_id')
+      .notNull()
+      .references(() => dentists.id, { onDelete: 'cascade' }),
+    score: real('score').notNull(),
+    rank: integer('rank').notNull(),
+    source: matchSourceEnum('source').notNull().default('deterministic'),
+    rationale: text('rationale').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_matches_job_id').on(table.jobId),
+    index('idx_matches_dentist_id').on(table.dentistId),
+  ]
+);
+
+export const paymentEvents = pgTable(
+  'payment_events',
+  {
+    id: text('id').primaryKey(),
+    checkoutRequestId: text('checkout_request_id')
+      .notNull()
+      .references(() => mpesaTransactions.checkoutRequestId, { onDelete: 'cascade' }),
+    eventType: text('event_type').notNull(),
+    payloadHash: text('payload_hash').notNull(),
+    resultCode: integer('result_code'),
+    processedAt: timestamp('processed_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_payment_events_checkout').on(table.checkoutRequestId),
+    index('idx_payment_events_payload_hash').on(table.payloadHash),
+  ]
+);
+
 export const auditLogs = pgTable(
   'audit_logs',
   {
@@ -237,13 +359,23 @@ export const usersRelations = relations(users, ({ one, many }) => ({
 export const dentistsRelations = relations(dentists, ({ one, many }) => ({
   user: one(users, { fields: [dentists.userId], references: [users.id] }),
   documents: many(dentistDocuments),
+  credentials: many(credentials),
   offers: many(offers),
+  applications: many(jobApplications),
+  matches: many(matches),
 }));
 
 export const clinicsRelations = relations(clinics, ({ one, many }) => ({
   user: one(users, { fields: [clinics.userId], references: [users.id] }),
   offers: many(offers),
+  jobs: many(jobs),
   mpesaTransactions: many(mpesaTransactions),
+}));
+
+export const jobsRelations = relations(jobs, ({ one, many }) => ({
+  clinic: one(clinics, { fields: [jobs.clinicId], references: [clinics.id] }),
+  applications: many(jobApplications),
+  matches: many(matches),
 }));
 
 export const offersRelations = relations(offers, ({ one, many }) => ({
