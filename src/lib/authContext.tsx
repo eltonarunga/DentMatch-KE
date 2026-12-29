@@ -1,6 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { auth, logOutFirebase, signInWithGoogle } from './firebase';
+import {
+  getFirebaseAuth,
+  isFirebaseConfigured,
+  logOutFirebase,
+  signInWithGoogle,
+} from './firebase';
 import { ApiService } from './api';
 import type { AuthUser, UserRole } from './types';
 
@@ -42,7 +47,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+    if (!isFirebaseConfigured()) {
+      setError('Sign-in is unavailable until Firebase environment variables are configured.');
+      setLoading(false);
+      return;
+    }
+
+    const unsubscribe = onAuthStateChanged(getFirebaseAuth(), async (fbUser) => {
       setFirebaseUser(fbUser);
       await syncUser(fbUser);
       setLoading(false);
@@ -52,6 +63,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(async (): Promise<AuthUser | null> => {
     setError('');
+    if (!isFirebaseConfigured()) {
+      throw new Error('Sign-in is unavailable until Firebase environment variables are configured.');
+    }
     const credential = await signInWithGoogle();
     setFirebaseUser(credential.user);
     return syncUser(credential.user);
@@ -68,11 +82,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
-    return syncUser(auth.currentUser);
+    if (!isFirebaseConfigured()) return null;
+    return syncUser(getFirebaseAuth().currentUser);
   }, [syncUser]);
 
   const logout = useCallback(async (): Promise<void> => {
-    await logOutFirebase();
+    if (isFirebaseConfigured()) {
+      await logOutFirebase();
+    }
     setFirebaseUser(null);
     setUser(null);
     setError('');

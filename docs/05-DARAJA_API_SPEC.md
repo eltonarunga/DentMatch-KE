@@ -26,6 +26,7 @@ STK Push minimizes mobile friction: the clinic enters an M-Pesa number (`+254 7X
    - **Shift Completion (`POST /api/offers/:id/release-escrow`)**: Clinic releases `"Holding"` funds to `"Released"`.
 
 ## Sandbox Credentials (`.env.example`)
-- `SAFARICOM_SHORTCODE`: `174379`
-- `SAFARICOM_PASSKEY`: `bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919`
+- `SAFARICOM_SHORTCODE`: set from environment (sandbox shortcodes are issued in the Daraja portal)
+- `SAFARICOM_PASSKEY`: set from environment. Use a placeholder such as `replace-with-daraja-passkey` in docs and examples.
 - `SAFARICOM_CALLBACK_URL`: `https://<your-domain>/api/mpesa/callback`
+- `SAFARICOM_CALLBACK_TOKEN`: shared secret required on production callbacks

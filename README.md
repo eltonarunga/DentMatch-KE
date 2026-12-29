@@ -66,14 +66,15 @@ dentmatch-ke/
 # 1. Install dependencies
 npm install
 
-# 2. Configure environment variables (optional for local simulation mode)
+# 2. Configure environment variables (required for Firebase Auth)
 cp .env.example .env
+# Fill VITE_FIREBASE_* and FIREBASE_PROJECT_ID. Never commit .env or API keys.
 
 # 3. Start full-stack development server (Express API + Vite)
 npm run dev
 ```
 
-The application starts on `http://localhost:3000`. Persistent state is written atomically to `.data/db.json`.
+The application starts on `http://localhost:3000`. The API uses PostgreSQL through Drizzle ORM. Firebase client settings must come from `VITE_FIREBASE_*` environment variables.
 
 ### Verification & Production Build
 ```bash

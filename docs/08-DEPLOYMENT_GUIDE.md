@@ -81,7 +81,9 @@ fly deploy
 | `SESSION_SECRET` | Recommended | HMAC-SHA256 signing secret (>=16 chars) | `replace-with-strong-secret` |
 | `ALLOW_DEMO_OTP` | Optional | Enables demo OTP `7788` when Africa's Talking is unconfigured | `true` or `false` |
 | `APP_URL` | Recommended | Canonical domain | `https://dentmatch.co.ke` |
-| `SAFARICOM_PASSKEY` | Optional | M-Pesa Daraja Passkey | `bfb279f9aa...` |
+| `SAFARICOM_PASSKEY` | Optional | M-Pesa Daraja Passkey | `replace-with-daraja-passkey` |
+| `VITE_FIREBASE_API_KEY` | Yes | Firebase web API key loaded from environment | `replace-with-restricted-browser-key` |
+| `FIREBASE_PROJECT_ID` | Yes | Firebase project used to verify ID tokens | `your-firebase-project-id` |
 | `SAFARICOM_SHORTCODE` | Optional | Lipa Na M-Pesa Shortcode | `174379` |
 | `AFRICASTALKING_API_KEY` | Optional | SMS gateway credentials | `sandbox_key` |
 
