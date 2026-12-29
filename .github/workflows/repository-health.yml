@@ -39,7 +39,7 @@ jobs:
       - name: Run available quality checks
         shell: bash
         run: |
-          for script in lint typecheck test build; do
+          for script in lint typecheck test build audit check:secrets; do
             if node -e "const p=require('./package.json'); process.exit(p.scripts?.[process.argv[1]] ? 0 : 1)" "$script"; then
               bun run "$script"
             fi
