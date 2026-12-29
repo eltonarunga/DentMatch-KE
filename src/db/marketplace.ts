@@ -9,6 +9,8 @@ import {
   paymentEvents,
 } from './schema.ts';
 import { rankDentistsForJob } from '../lib/matching.ts';
+import { rankWithGemini } from '../lib/gemini-matching.ts';
+import { writeAuditLog } from './queries.ts';
 import type { AppUserContext } from '../middleware/auth.ts';
 
 function httpError(message: string, statusCode: number): Error {
@@ -143,21 +145,53 @@ export async function rankAndStoreMatches(jobId: string, clinicId: string) {
     }
   );
 
+  const gemini = await rankWithGemini({
+    job: {
+      title: job.title,
+      specialty: job.specialty,
+      location: job.location,
+      positionType: job.positionType,
+      salaryMin: job.salaryMin,
+      salaryMax: job.salaryMax,
+      equipment: Array.isArray(job.equipment) ? job.equipment : [],
+    },
+    candidates: dentistRows.map((row) => ({
+      dentistId: row.id,
+      specialty: row.specialty,
+      location: row.location,
+      isVerified: row.isVerified,
+      locumDailyRate: row.locumDailyRate,
+      permanentMonthlyRate: row.permanentMonthlyRate,
+      equipment: Array.isArray(row.equipment) ? row.equipment : [],
+      deterministicScore: ranked.find((item) => item.dentistId === row.id)?.score ?? 0,
+    })),
+    fallback: ranked,
+  });
+
+  await writeAuditLog({
+    actorUserId: null,
+    action: 'matching.gemini_rank',
+    entityType: 'job',
+    entityId: jobId,
+    metadata: { ...gemini.usage },
+  });
+
+  const finalRanked = gemini.matches;
   await db.delete(matches).where(eq(matches.jobId, jobId));
-  if (ranked.length > 0) {
+  if (finalRanked.length > 0) {
     await db.insert(matches).values(
-      ranked.map((match) => ({
+      finalRanked.map((match) => ({
         id: `match-${crypto.randomUUID()}`,
         jobId,
         dentistId: match.dentistId,
         score: match.score,
         rank: match.rank,
-        source: 'deterministic' as const,
+        source: gemini.usage.fallbackUsed ? ('deterministic' as const) : ('gemini' as const),
         rationale: match.rationale,
       }))
     );
   }
-  return ranked;
+  return finalRanked;
 }
 
 export async function listMatchesForJob(jobId: string, clinicId: string) {
