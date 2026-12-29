@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import StatusBanner from '../components/StatusBanner';
 import { useAuth } from '../lib/authContext';
+import { isFirebaseConfigured } from '../lib/firebase';
 import type { UserRole } from '../lib/types';
 
 export default function Login() {
@@ -161,7 +162,7 @@ export default function Login() {
 
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || !isFirebaseConfigured()}
                 onClick={handleGoogleSignIn}
                 className="w-full bg-primary hover:bg-primary-hover text-on-primary min-h-[48px] px-6 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex justify-center items-center gap-2.5 disabled:opacity-70"
               >
