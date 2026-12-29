@@ -24,7 +24,24 @@ import {
   updateOfferSchema,
   updateOfferStatusSchema,
   uploadDocumentSchema,
+  createJobSchema,
+  applyToJobSchema,
 } from './src/lib/validation.ts';
+import {
+  applyToJob,
+  createJobRecord,
+  getJobById,
+  listApplicationsForViewer,
+  listMatchesForJob,
+  listOpenJobs,
+  rankAndStoreMatches,
+} from './src/db/marketplace.ts';
+import {
+  hashCallbackPayload,
+  initiateDarajaStkPush,
+  queryDarajaStkStatus,
+  readDarajaConfig,
+} from './src/lib/daraja.ts';
 import {
   addDentistDocument,
   applyMpesaCallback,
@@ -65,6 +82,9 @@ app.use(express.json({ limit: '512kb' }));
 const apiLimiter = createRateLimiter({ windowMs: 60_000, max: 120, keyPrefix: 'api' });
 const kmpdcLimiter = createRateLimiter({ windowMs: 60_000, max: 30, keyPrefix: 'kmpdc' });
 const mutationLimiter = createRateLimiter({ windowMs: 60_000, max: 40, keyPrefix: 'mut' });
+const matchLimiter = createRateLimiter({ windowMs: 60_000, max: 20, keyPrefix: 'match' });
+const mpesaLimiter = createRateLimiter({ windowMs: 60_000, max: 15, keyPrefix: 'mpesa' });
+const callbackLimiter = createRateLimiter({ windowMs: 60_000, max: 60, keyPrefix: 'cb' });
 
 app.use('/api', apiLimiter);
 
@@ -536,13 +556,114 @@ app.post(
 );
 
 // ----------------------------------------------------
-// 7. Safaricom Lipa Na M-Pesa Online (Daraja STK Push & Escrow Ledger)
+// 7. Jobs, applications, and reverse matching
+// ----------------------------------------------------
+app.get('/api/jobs', optionalAuth, async (_req: AuthRequest, res: Response) => {
+  try {
+    const rows = await listOpenJobs();
+    res.json({ total: rows.length, jobs: rows });
+  } catch (err) {
+    handleRouteError(res, err, 'Unable to load open jobs.');
+  }
+});
+
+app.post('/api/jobs', requireAccount, requireRole('clinic'), mutationLimiter, async (req: AuthRequest, res: Response) => {
+  const parsed = createJobSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: formatZodError(parsed.error.issues) });
+    return;
+  }
+  try {
+    const job = await createJobRecord({ clinicId: req.appUser!.clinicId!, ...parsed.data });
+    res.status(201).json({ success: true, job });
+  } catch (err) {
+    handleRouteError(res, err, 'Unable to create job.');
+  }
+});
+
+app.get('/api/jobs/:id', optionalAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const job = await getJobById(getParam(req, 'id'));
+    if (!job) {
+      res.status(404).json({ error: 'Job not found.' });
+      return;
+    }
+    res.json(job);
+  } catch (err) {
+    handleRouteError(res, err, 'Unable to load job.');
+  }
+});
+
+app.post(
+  '/api/jobs/:id/apply',
+  requireAccount,
+  requireRole('dentist'),
+  mutationLimiter,
+  async (req: AuthRequest, res: Response) => {
+    const parsed = applyToJobSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error.issues) });
+      return;
+    }
+    try {
+      const application = await applyToJob({
+        jobId: getParam(req, 'id'),
+        dentistId: req.appUser!.dentistId!,
+        coverNote: parsed.data.coverNote,
+      });
+      res.status(201).json({ success: true, application });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to submit application.');
+    }
+  }
+);
+
+app.get('/api/applications', requireAccount, async (req: AuthRequest, res: Response) => {
+  try {
+    const applications = await listApplicationsForViewer(req.appUser!);
+    res.json({ applications });
+  } catch (err) {
+    handleRouteError(res, err, 'Unable to load applications.');
+  }
+});
+
+app.post(
+  '/api/jobs/:id/matches',
+  requireAccount,
+  requireRole('clinic'),
+  matchLimiter,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const ranked = await rankAndStoreMatches(getParam(req, 'id'), req.appUser!.clinicId!);
+      res.json({ total: ranked.length, matches: ranked });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to rank matches for this job.');
+    }
+  }
+);
+
+app.get(
+  '/api/jobs/:id/matches',
+  requireAccount,
+  requireRole('clinic'),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const ranked = await listMatchesForJob(getParam(req, 'id'), req.appUser!.clinicId!);
+      res.json({ total: ranked.length, matches: ranked });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to load matches for this job.');
+    }
+  }
+);
+
+// ----------------------------------------------------
+// 8. Safaricom Lipa Na M-Pesa Online (Daraja STK Push & Escrow Ledger)
 // ----------------------------------------------------
 app.post(
   '/api/mpesa/stkpush',
   requireAccount,
   requireRole('clinic'),
-  mutationLimiter,
+  mpesaLimiter,
   async (req: AuthRequest, res: Response) => {
     const parsed = stkPushSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -551,11 +672,33 @@ app.post(
     }
 
     try {
+      const daraja = readDarajaConfig();
+      let checkoutRequestId: string | undefined;
+      let merchantRequestId: string | undefined;
+      let customerMessage = `An STK push of KES ${parsed.data.amount.toLocaleString()} has been sent to ${parsed.data.phone}. Enter M-Pesa PIN on your phone to complete.`;
+
+      if (daraja) {
+        const initiated = await initiateDarajaStkPush({
+          config: daraja,
+          phone: parsed.data.phone,
+          amount: parsed.data.amount,
+          accountReference: req.appUser!.clinicId!,
+        });
+        checkoutRequestId = initiated.checkoutRequestId;
+        merchantRequestId = initiated.merchantRequestId;
+        customerMessage = initiated.customerMessage;
+      } else if (process.env['NODE_ENV'] === 'production') {
+        res.status(503).json({ error: 'M-Pesa is not configured for production.' });
+        return;
+      }
+
       const tx = await createMpesaTransaction({
         clinicId: req.appUser!.clinicId!,
         phone: parsed.data.phone,
         amount: parsed.data.amount,
         offerId: parsed.data.offerId,
+        checkoutRequestId,
+        merchantRequestId,
       });
 
       res.json({
@@ -563,7 +706,7 @@ app.post(
         CheckoutRequestID: tx.checkoutRequestId,
         ResponseCode: '0',
         ResponseDescription: 'Success. Request accepted for processing',
-        CustomerMessage: `An STK push of KES ${tx.amount.toLocaleString()} has been sent to ${tx.phone}. Enter M-Pesa PIN on your phone to complete.`,
+        CustomerMessage: customerMessage,
         amount: tx.amount,
         phone: tx.phone,
         offerId: tx.offerId ?? undefined,
@@ -580,8 +723,14 @@ app.get(
   requireRole('clinic'),
   async (req: AuthRequest, res: Response) => {
     try {
-      const simulateMode =
-        !process.env['SAFARICOM_CONSUMER_KEY'] && process.env['NODE_ENV'] !== 'production';
+      const daraja = readDarajaConfig();
+      const simulateMode = !daraja && process.env['NODE_ENV'] !== 'production';
+      if (daraja) {
+        await queryDarajaStkStatus({
+          config: daraja,
+          checkoutRequestId: getParam(req, 'checkoutRequestId'),
+        });
+      }
       const result = await getAndSettleMpesaTransaction(
         getParam(req, 'checkoutRequestId'),
         req.appUser!.clinicId!,
@@ -618,7 +767,7 @@ app.get(
   }
 );
 
-app.post('/api/mpesa/callback', async (req: Request, res: Response) => {
+app.post('/api/mpesa/callback', callbackLimiter, async (req: Request, res: Response) => {
   if (!verifyCallbackToken(req)) {
     res.status(401).json({ error: 'Unauthorized callback.' });
     return;
@@ -645,6 +794,7 @@ app.post('/api/mpesa/callback', async (req: Request, res: Response) => {
       checkoutRequestId: stkCallback.CheckoutRequestID,
       resultCode: stkCallback.ResultCode,
       receiptNumber: receiptItem?.Value ? String(receiptItem.Value) : undefined,
+      payloadHash: hashCallbackPayload(req.body),
     });
     res.json({ ResultCode: 0, ResultDesc: 'Callback received' });
   } catch (err) {
@@ -653,7 +803,7 @@ app.post('/api/mpesa/callback', async (req: Request, res: Response) => {
 });
 
 // ----------------------------------------------------
-// 8. Market Rates Analytics
+// 9. Market Rates Analytics
 // ----------------------------------------------------
 app.get('/api/analytics/rates', async (_req: Request, res: Response) => {
   try {

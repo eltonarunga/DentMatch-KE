@@ -12,6 +12,7 @@ import {
   offers,
   users,
 } from './schema.ts';
+import { recordPaymentEvent } from './marketplace.ts';
 import type {
   AuthUser,
   ClinicProfile,
@@ -1289,10 +1290,14 @@ export async function createMpesaTransaction(params: {
   phone: string;
   amount: number;
   offerId?: string;
+  checkoutRequestId?: string;
+  merchantRequestId?: string;
 }) {
   try {
-    const checkoutRequestId = `ws_CO_${Date.now()}_${crypto.randomInt(10000, 99999)}`;
-    const merchantRequestId = `MR_${Date.now()}_${crypto.randomInt(1000, 9999)}`;
+    const checkoutRequestId =
+      params.checkoutRequestId || `ws_CO_${Date.now()}_${crypto.randomInt(10000, 99999)}`;
+    const merchantRequestId =
+      params.merchantRequestId || `MR_${Date.now()}_${crypto.randomInt(1000, 9999)}`;
 
     const [inserted] = await db
       .insert(mpesaTransactions)
@@ -1352,34 +1357,65 @@ export async function applyMpesaCallback(params: {
   checkoutRequestId: string;
   resultCode: number;
   receiptNumber?: string;
-}): Promise<void> {
+  payloadHash?: string;
+}): Promise<{ duplicate: boolean; updated: boolean }> {
   try {
     const [tx] = await db
       .select()
       .from(mpesaTransactions)
       .where(eq(mpesaTransactions.checkoutRequestId, params.checkoutRequestId))
       .limit(1);
-    if (!tx) return;
+    if (!tx) return { duplicate: false, updated: false };
+
+    if (params.payloadHash) {
+      const recorded = await recordPaymentEvent({
+        checkoutRequestId: params.checkoutRequestId,
+        eventType: 'stk_callback',
+        payloadHash: params.payloadHash,
+        resultCode: params.resultCode,
+      });
+      if (recorded.duplicate) {
+        return { duplicate: true, updated: false };
+      }
+    }
+
+    if (tx.transactionStatus !== 'Pending') {
+      return { duplicate: true, updated: false };
+    }
 
     if (params.resultCode === 0) {
+      if (!params.receiptNumber) {
+        return { duplicate: false, updated: false };
+      }
       await db
         .update(mpesaTransactions)
         .set({
           transactionStatus: 'Completed',
-          mpesaReceiptNumber:
-            params.receiptNumber || `SLK${crypto.randomInt(10000000, 99999999)}`,
+          mpesaReceiptNumber: params.receiptNumber,
           updatedAt: new Date(),
         })
-        .where(eq(mpesaTransactions.checkoutRequestId, params.checkoutRequestId));
-    } else {
-      await db
-        .update(mpesaTransactions)
-        .set({
-          transactionStatus: 'Failed',
-          updatedAt: new Date(),
-        })
-        .where(eq(mpesaTransactions.checkoutRequestId, params.checkoutRequestId));
+        .where(
+          and(
+            eq(mpesaTransactions.checkoutRequestId, params.checkoutRequestId),
+            eq(mpesaTransactions.transactionStatus, 'Pending')
+          )
+        );
+      return { duplicate: false, updated: true };
     }
+
+    await db
+      .update(mpesaTransactions)
+      .set({
+        transactionStatus: 'Failed',
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(mpesaTransactions.checkoutRequestId, params.checkoutRequestId),
+          eq(mpesaTransactions.transactionStatus, 'Pending')
+        )
+      );
+    return { duplicate: false, updated: true };
   } catch (error) {
     wrapDbError('applyMpesaCallback', error);
   }

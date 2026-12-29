@@ -6,6 +6,7 @@ import { migrate } from '../src/db/migrate.ts';
 import { seedSyntheticData } from '../src/db/seed.ts';
 import { getPool } from '../src/db/index.ts';
 
+
 const databaseUrl = process.env['DATABASE_URL'];
 const describeDb = databaseUrl ? describe : describe.skip;
 
@@ -58,10 +59,6 @@ describeDb('PostgreSQL marketplace schema', () => {
     await setup.end();
 
     await seedSyntheticData();
-  });
-
-  after(async () => {
-    await getPool().end();
   });
 
   it('creates marketplace tables and synthetic seed rows', async () => {
