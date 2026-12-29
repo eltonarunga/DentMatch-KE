@@ -1,6 +1,5 @@
-import { SessionStore } from './dataStore';
+import { getOptionalIdToken, getRequiredIdToken } from './firebase';
 import type {
-  AuthSession,
   AuthUser,
   ClinicProfile,
   Dentist,
@@ -9,6 +8,7 @@ import type {
   MarketAnalytics,
   MpesaQueryResponse,
   Offer,
+  OfferMessage,
   OfferStatus,
   STKPushResponse,
   UserRole,
@@ -21,21 +21,25 @@ export type {
   KMPDCVerificationResult,
   MarketAnalytics,
   Offer,
+  OfferMessage,
   UserRole,
 } from './types';
 
 async function request<T>(
   url: string,
-  options: RequestInit & { auth?: boolean } = {}
+  options: RequestInit & { auth?: 'required' | 'optional' | 'none' } = {}
 ): Promise<T> {
-  const { auth = true, headers: customHeaders, ...rest } = options;
+  const { auth = 'required', headers: customHeaders, ...rest } = options;
   const headers: Record<string, string> = {
     ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
     ...(customHeaders as Record<string, string> | undefined),
   };
 
-  if (auth) {
-    const token = SessionStore.getToken();
+  if (auth === 'required') {
+    const token = await getRequiredIdToken();
+    headers.Authorization = `Bearer ${token}`;
+  } else if (auth === 'optional') {
+    const token = await getOptionalIdToken();
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }
@@ -43,12 +47,17 @@ async function request<T>(
 
   const res = await fetch(url, { ...rest, headers });
   const text = await res.text();
-  const payload = text ? JSON.parse(text) : {};
+  let payload: Record<string, unknown> = {};
+  if (text) {
+    try {
+      payload = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+  }
 
   if (!res.ok) {
-    const message =
-      (payload && typeof payload === 'object' && ('error' in payload ? payload.error : payload.message)) ||
-      `Request failed with status ${res.status}`;
+    const message = payload.error || payload.message || `Request failed with status ${res.status}`;
     throw new Error(String(message));
   }
 
@@ -63,75 +72,58 @@ export const ApiService = {
     }
     const res = await fetch(`/api/kmpdc/verify/${encodeURIComponent(cleaned)}`);
     const text = await res.text();
-    const payload = text ? (JSON.parse(text) as KMPDCVerificationResult) : { verified: false, message: 'Empty response' };
+    const payload = text
+      ? (JSON.parse(text) as KMPDCVerificationResult)
+      : { verified: false, message: 'Empty response' };
     if (!res.ok && res.status !== 404) {
       throw new Error(payload.message || 'KMPDC verification service unavailable');
     }
     return payload;
   },
 
-  sendPhoneOtp(
-    phone: string,
-    role: UserRole = 'dentist'
-  ): Promise<{ success: boolean; phone: string; message: string; debugCode?: string; error?: string }> {
-    return request('/api/auth/otp/send', {
-      method: 'POST',
-      auth: false,
-      body: JSON.stringify({ phone, role }),
-    });
-  },
-
-  async verifyPhoneOtp(phone: string, code: string, role: UserRole = 'dentist'): Promise<AuthSession> {
-    const session = await request<AuthSession>('/api/auth/otp/verify', {
-      method: 'POST',
-      auth: false,
-      body: JSON.stringify({ phone, code, role }),
-    });
-    if (session.success && session.token && session.user) {
-      SessionStore.setSession(session.token, session.user);
-    }
-    return session;
-  },
-
   async getCurrentUser(): Promise<AuthUser> {
     const data = await request<{ user: AuthUser }>('/api/auth/me');
-    SessionStore.updateUser(data.user);
     return data.user;
   },
 
-  logout(): void {
-    SessionStore.clear();
+  registerAccount(params: {
+    role: UserRole;
+    phone?: string;
+    name?: string;
+  }): Promise<{ success: boolean; user: AuthUser; isNewUser: boolean }> {
+    return request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
   },
 
   async getDentists(): Promise<Dentist[]> {
-    const data = await request<{ dentists: Dentist[] }>('/api/dentists');
+    const data = await request<{ dentists: Dentist[] }>('/api/dentists', { auth: 'optional' });
     return data.dentists;
   },
 
   getDentistById(id: string): Promise<Dentist> {
-    return request<Dentist>(`/api/dentists/${encodeURIComponent(id)}`);
+    return request<Dentist>(`/api/dentists/${encodeURIComponent(id)}`, { auth: 'optional' });
   },
 
-  async updateDentistProfile(id: string, updates: Partial<Dentist>): Promise<Dentist> {
-    const updated = await request<Dentist>(`/api/dentists/${encodeURIComponent(id)}`, {
+  updateDentistProfile(id: string, updates: Partial<Dentist>): Promise<Dentist> {
+    return request<Dentist>(`/api/dentists/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
     });
-    const current = SessionStore.getUser();
-    if (current && current.dentistId === id) {
-      SessionStore.updateUser({ ...current, dentistProfile: updated });
-    }
-    return updated;
   },
 
   async uploadDentistDocument(
     id: string,
     file: { name: string; type: string; sizeBytes: number }
   ): Promise<DentistDocument> {
-    const data = await request<{ document: DentistDocument }>(`/api/dentists/${encodeURIComponent(id)}/documents`, {
-      method: 'POST',
-      body: JSON.stringify(file),
-    });
+    const data = await request<{ document: DentistDocument }>(
+      `/api/dentists/${encodeURIComponent(id)}/documents`,
+      {
+        method: 'POST',
+        body: JSON.stringify(file),
+      }
+    );
     return data.document;
   },
 
@@ -139,16 +131,11 @@ export const ApiService = {
     return request<ClinicProfile>('/api/clinics/me');
   },
 
-  async updateClinicProfile(updates: Partial<ClinicProfile>): Promise<ClinicProfile> {
-    const updated = await request<ClinicProfile>('/api/clinics/me', {
+  updateClinicProfile(updates: Partial<ClinicProfile>): Promise<ClinicProfile> {
+    return request<ClinicProfile>('/api/clinics/me', {
       method: 'PATCH',
       body: JSON.stringify(updates),
     });
-    const current = SessionStore.getUser();
-    if (current && current.role === 'clinic') {
-      SessionStore.updateUser({ ...current, clinicProfile: updated });
-    }
-    return updated;
   },
 
   async getOffers(): Promise<Offer[]> {
@@ -221,6 +208,24 @@ export const ApiService = {
     });
   },
 
+  async getOfferMessages(offerId: string): Promise<OfferMessage[]> {
+    const data = await request<{ messages: OfferMessage[] }>(
+      `/api/offers/${encodeURIComponent(offerId)}/messages`
+    );
+    return data.messages;
+  },
+
+  async sendOfferMessage(offerId: string, body: string): Promise<OfferMessage> {
+    const data = await request<{ message: OfferMessage }>(
+      `/api/offers/${encodeURIComponent(offerId)}/messages`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      }
+    );
+    return data.message;
+  },
+
   initiateMpesaStkPush(phone: string, amount: number, offerId?: string): Promise<STKPushResponse> {
     return request<STKPushResponse>('/api/mpesa/stkpush', {
       method: 'POST',
@@ -233,6 +238,6 @@ export const ApiService = {
   },
 
   getMarketAnalytics(): Promise<MarketAnalytics> {
-    return request<MarketAnalytics>('/api/analytics/rates', { auth: false });
+    return request<MarketAnalytics>('/api/analytics/rates', { auth: 'none' });
   },
 };

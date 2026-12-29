@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import StatusBanner from '../components/StatusBanner';
-import { SessionStore } from '../lib/dataStore';
+import { useAuth } from '../lib/authContext';
 import { ApiService, type ClinicProfile, type Dentist } from '../lib/api';
 import { formatOfferRate } from '../lib/format';
 
@@ -22,7 +22,8 @@ const EQUIPMENT_LIST = [
 export default function SendOffer() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const cachedClinic = SessionStore.getUser()?.clinicProfile;
+  const { user } = useAuth();
+  const cachedClinic = user?.clinicProfile;
 
   const dentistId = searchParams.get('dentistId') || 'dentist-842';
   const [dentist, setDentist] = useState<Dentist | null>(null);
@@ -38,7 +39,7 @@ export default function SendOffer() {
   const [additionalNotes, setAdditionalNotes] = useState('');
   const [clinicLocation, setClinicLocation] = useState(cachedClinic?.location || 'Westlands, Nairobi');
   const [enableEscrow, setEnableEscrow] = useState(true);
-  const [mpesaPhone, setMpesaPhone] = useState(cachedClinic?.phone || '0700000000');
+  const [mpesaPhone, setMpesaPhone] = useState(cachedClinic?.phone || user?.phone || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [stkStatus, setStkStatus] = useState<'idle' | 'prompted' | 'completed'>('idle');
   const [mpesaReceipt, setMpesaReceipt] = useState<string | undefined>();
@@ -90,13 +91,21 @@ export default function SendOffer() {
       return;
     }
 
+    if (enableEscrow && positionType === 'locum') {
+      const cleanedDigits = mpesaPhone.replace(/[^\d]/g, '');
+      if (cleanedDigits.length < 9) {
+        setErrorMsg('Please enter a valid Kenyan M-Pesa phone number (e.g., 0712345678 or +254712345678).');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       let checkoutRequestId: string | undefined;
 
       if (enableEscrow && positionType === 'locum') {
         setStkStatus('prompted');
-        const stk = await ApiService.initiateMpesaStkPush(mpesaPhone, numericSalary);
+        const stk = await ApiService.initiateMpesaStkPush(mpesaPhone.trim(), numericSalary);
         checkoutRequestId = stk.CheckoutRequestID;
 
         const queryRes = await ApiService.queryMpesaStatus(stk.CheckoutRequestID);

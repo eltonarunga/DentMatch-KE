@@ -3,15 +3,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import MobileBottomNav from '../components/MobileBottomNav';
 import StatusBanner from '../components/StatusBanner';
-import { SessionStore } from '../lib/dataStore';
+import { useAuth } from '../lib/authContext';
 import { ApiService, type Dentist } from '../lib/api';
 
 export default function DentistProfile() {
   const navigate = useNavigate();
-  const cachedUser = SessionStore.getUser();
+  const { user, refreshUser, logout } = useAuth();
+  const cachedProfile = user?.dentistProfile;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [dentist, setDentist] = useState<Dentist | null>(cachedUser?.dentistProfile || null);
+  const [dentist, setDentist] = useState<Dentist | null>(cachedProfile || null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -19,29 +20,31 @@ export default function DentistProfile() {
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileData, setProfileData] = useState({
-    name: cachedUser?.dentistProfile?.name || '',
-    specialty: cachedUser?.dentistProfile?.specialty || '',
-    yearsOfPractice: parseInt(cachedUser?.dentistProfile?.experience || '8', 10) || 8,
-    kmpdc: cachedUser?.dentistProfile?.license || '',
-    location: cachedUser?.dentistProfile?.location || '',
+    name: cachedProfile?.name || '',
+    phone: cachedProfile?.phone || user?.phone || '',
+    specialty: cachedProfile?.specialty || '',
+    yearsOfPractice: parseInt(cachedProfile?.experience || '5', 10) || 5,
+    kmpdc: cachedProfile?.license || '',
+    location: cachedProfile?.location || '',
   });
 
   const [isEditingPreferences, setIsEditingPreferences] = useState(false);
   const [preferencesData, setPreferencesData] = useState({
-    locumRate: cachedUser?.dentistProfile?.locumDailyRate || 15000,
-    permanentRate: cachedUser?.dentistProfile?.permanentMonthlyRate || 250000,
+    locumRate: cachedProfile?.locumDailyRate || 15000,
+    permanentRate: cachedProfile?.permanentMonthlyRate || 250000,
   });
 
   useEffect(() => {
     async function loadProfile() {
       setLoading(true);
       try {
-        const user = await ApiService.getCurrentUser();
-        if (user.dentistProfile) {
-          const p = user.dentistProfile;
+        const currentUser = await ApiService.getCurrentUser();
+        if (currentUser.dentistProfile) {
+          const p = currentUser.dentistProfile;
           setDentist(p);
           setProfileData({
             name: p.name,
+            phone: p.phone || currentUser.phone || '',
             specialty: p.specialty,
             yearsOfPractice: parseInt(p.experience, 10) || 1,
             kmpdc: p.license,
@@ -69,12 +72,14 @@ export default function DentistProfile() {
     try {
       const updated = await ApiService.updateDentistProfile(dentist.id, {
         name: profileData.name,
+        phone: profileData.phone.trim() || undefined,
         specialty: profileData.specialty,
         experience: `${profileData.yearsOfPractice} Years`,
         license: profileData.kmpdc,
         location: profileData.location,
       });
       setDentist(updated);
+      await refreshUser();
       setIsEditingProfile(false);
       setStatusMsg('Profile details saved.');
     } catch (err) {
@@ -95,6 +100,7 @@ export default function DentistProfile() {
         permanentMonthlyRate: preferencesData.permanentRate,
       });
       setDentist(updated);
+      await refreshUser();
       setIsEditingPreferences(false);
       setStatusMsg('Compensation preferences saved.');
     } catch (err) {
@@ -131,8 +137,8 @@ export default function DentistProfile() {
     }
   };
 
-  const handleLogout = () => {
-    ApiService.logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/');
   };
 
@@ -246,6 +252,18 @@ export default function DentistProfile() {
                             className="w-full px-3 min-h-[44px] bg-surface-subtle border border-outline rounded-xl focus:bg-surface-card focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none text-sm text-ink"
                             value={profileData.location}
                             onChange={(e) => setProfileData({ ...profileData, location: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs text-ink-muted font-semibold block mb-1">
+                            Mobile / M-Pesa Number (Private)
+                          </label>
+                          <input
+                            type="tel"
+                            placeholder="+254 712 345 678"
+                            className="w-full px-3 min-h-[44px] bg-surface-subtle border border-outline rounded-xl focus:bg-surface-card focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-mono text-sm text-ink"
+                            value={profileData.phone}
+                            onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
                           />
                         </div>
                       </div>

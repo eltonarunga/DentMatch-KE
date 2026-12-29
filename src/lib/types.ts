@@ -93,6 +93,16 @@ export interface Offer {
   createdAt: string;
 }
 
+export interface OfferMessage {
+  id: string;
+  offerId: string;
+  senderName: string;
+  senderRole: UserRole;
+  body: string;
+  isSelf: boolean;
+  createdAt: string;
+}
+
 export interface KMPDCRecord {
   licenseNumber: string;
   practitionerName: string;
@@ -112,21 +122,17 @@ export interface KMPDCVerificationResult {
 }
 
 export interface AuthUser {
-  id: string;
-  phone: string;
-  role: UserRole;
-  dentistId?: string;
-  clinicId?: string;
+  id: number;
+  uid: string;
+  email: string;
+  displayName?: string | null;
+  phone?: string | null;
+  role: UserRole | null;
+  needsRoleSelection: boolean;
+  dentistId?: string | null;
+  clinicId?: string | null;
   dentistProfile?: Dentist;
   clinicProfile?: ClinicProfile;
-}
-
-export interface AuthSession {
-  success: boolean;
-  token?: string;
-  isNewUser?: boolean;
-  user?: AuthUser;
-  error?: string;
 }
 
 export interface STKPushResponse {

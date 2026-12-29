@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import OfferMessagesPanel from '../components/OfferMessagesPanel';
 import StatusBanner from '../components/StatusBanner';
 import { ApiService, type Offer } from '../lib/api';
 import { formatOfferRate } from '../lib/format';
@@ -79,9 +80,11 @@ export default function ReviewOffer() {
   }
 
   const getWhatsAppConfirmUrl = () => {
-    const clinicDigits = (offer.clinicPhone || '+254700000000').replace(/[^\d]/g, '');
+    const clinicDigits = (offer.clinicPhone || '').replace(/[^\d]/g, '');
     const text = `Habari ${offer.clinicName}, this is ${offer.dentistName} (KMPDC Verified). I have formally accepted your clinical ${offer.role.toLowerCase()} offer (${offer.rate}) on DentMatch KE. Let's synchronize patient appointments!`;
-    return `https://wa.me/${clinicDigits}?text=${encodeURIComponent(text)}`;
+    return clinicDigits
+      ? `https://wa.me/${clinicDigits}?text=${encodeURIComponent(text)}`
+      : `https://wa.me/?text=${encodeURIComponent(text)}`;
   };
 
   const handleAccept = async () => {
@@ -262,12 +265,18 @@ export default function ReviewOffer() {
           </div>
         )}
 
+        <div className="mb-6">
+          <OfferMessagesPanel offerId={offer.id} />
+        </div>
+
         {offer.status === 'Accepted' && (
           <div className="mb-6 p-5 rounded-2xl bg-secondary-container border border-secondary-border flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
               <h3 className="font-bold text-sm text-on-secondary-container">Contract Accepted</h3>
               <p className="text-xs text-ink-muted mt-0.5">
-                Coordinate arrival and patient schedule directly with {offer.clinicName} on WhatsApp.
+                {offer.clinicPhone
+                  ? `Coordinate arrival and patient schedule directly with ${offer.clinicName} (${offer.clinicPhone}) on WhatsApp.`
+                  : `Contract confirmed with ${offer.clinicName}. Share your confirmation on WhatsApp.`}
               </p>
             </div>
             <a

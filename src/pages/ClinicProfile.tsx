@@ -3,14 +3,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import DentistCvModal from '../components/DentistCvModal';
 import MobileBottomNav from '../components/MobileBottomNav';
+import OfferMessagesPanel from '../components/OfferMessagesPanel';
 import StatusBanner from '../components/StatusBanner';
-import { SessionStore } from '../lib/dataStore';
+import { useAuth } from '../lib/authContext';
 import { ApiService, type ClinicProfile as ClinicProfileData, type Dentist, type Offer } from '../lib/api';
 import { getOfferStatusBadgeClass } from '../lib/format';
 
 export default function ClinicProfile() {
   const navigate = useNavigate();
-  const cachedClinic = SessionStore.getUser()?.clinicProfile;
+  const { user, logout, refreshUser } = useAuth();
+  const cachedClinic = user?.clinicProfile;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -19,21 +21,22 @@ export default function ClinicProfile() {
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileData, setProfileData] = useState<ClinicProfileData>({
-    id: cachedClinic?.id || 'clinic-1',
-    name: cachedClinic?.name || 'Smilecare Dental Clinic',
-    location: cachedClinic?.location || 'Westlands, Nairobi',
-    phone: cachedClinic?.phone || '+254 700 000 000',
-    email: cachedClinic?.email || 'admin@smilecare.co.ke',
-    kmpdc: cachedClinic?.kmpdc || 'FAC-89302',
-    chairs: cachedClinic?.chairs || '4 fully equipped dental chairs',
-    equipment: cachedClinic?.equipment || ['OPG', 'Intraoral Camera', 'Rotary Endo'],
-    isVerified: cachedClinic?.isVerified ?? true,
+    id: cachedClinic?.id || '',
+    name: cachedClinic?.name || user?.displayName || 'Dental Clinic',
+    location: cachedClinic?.location || '',
+    phone: cachedClinic?.phone || user?.phone || '',
+    email: cachedClinic?.email || user?.email || '',
+    kmpdc: cachedClinic?.kmpdc || '',
+    chairs: cachedClinic?.chairs || '',
+    equipment: cachedClinic?.equipment || [],
+    isVerified: cachedClinic?.isVerified ?? false,
   });
 
   const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [equipmentInput, setEquipmentInput] = useState(profileData.equipment.join(', '));
 
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [openMessageOfferId, setOpenMessageOfferId] = useState<string | null>(null);
   const [editingOffer, setEditingOffer] = useState<Offer | null>(null);
   const [editSalary, setEditSalary] = useState('');
   const [editDates, setEditDates] = useState('');
@@ -73,6 +76,7 @@ export default function ClinicProfile() {
         email: profileData.email,
       });
       setProfileData(updated);
+      await refreshUser();
       setIsEditingProfile(false);
       setStatusMsg('Clinic profile updated.');
     } catch (err) {
@@ -97,6 +101,7 @@ export default function ClinicProfile() {
         equipment: parsedEquipment,
       });
       setProfileData(updated);
+      await refreshUser();
       setEquipmentInput(updated.equipment.join(', '));
       setIsEditingDetails(false);
       setStatusMsg('Facility specifications saved.');
@@ -161,8 +166,10 @@ export default function ClinicProfile() {
     }
   };
 
-  const handleLogout = () => {
-    ApiService.logout();
+  const acceptedTeam = offers.filter((o) => o.status === 'Accepted');
+
+  const handleLogout = async () => {
+    await logout();
     navigate('/');
   };
 
@@ -406,24 +413,37 @@ export default function ClinicProfile() {
               </h2>
             </div>
             <div className="space-y-3 flex-1">
-              <div className="flex items-center gap-3 p-3 bg-surface-subtle rounded-xl border border-outline-variant">
-                <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-mono font-bold text-sm">
-                  SK
+              {acceptedTeam.length === 0 ? (
+                <div className="p-4 bg-surface-subtle rounded-xl border border-outline-variant text-center text-xs text-ink-muted">
+                  Practitioners who accept your offers appear here automatically.
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-ink truncate">Dr. Sarah Kimani</p>
-                  <p className="text-xs text-ink-muted">Lead GP Dentist</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 p-3 bg-surface-subtle rounded-xl border border-outline-variant">
-                <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-mono font-bold text-sm">
-                  JW
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-ink truncate">Dr. James Wanjohi</p>
-                  <p className="text-xs text-ink-muted">Orthodontist (Visiting)</p>
-                </div>
-              </div>
+              ) : (
+                acceptedTeam.map((member) => {
+                  const initials = member.dentistName
+                    .replace(/^Dr\.?\s*/i, '')
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((part) => part[0]?.toUpperCase() || '')
+                    .join('') || 'DR';
+                  return (
+                    <div
+                      key={member.id}
+                      className="flex items-center gap-3 p-3 bg-surface-subtle rounded-xl border border-outline-variant"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-mono font-bold text-sm shrink-0">
+                        {initials}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-ink truncate">{member.dentistName}</p>
+                        <p className="text-xs text-ink-muted truncate">
+                          {member.role} · {member.dates}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
 
             <button
@@ -463,74 +483,92 @@ export default function ClinicProfile() {
               offers.map((offer) => (
                 <div
                   key={offer.id}
-                  className="border border-outline-variant rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface-subtle hover:border-outline transition-colors"
+                  className="border border-outline-variant rounded-xl p-4 space-y-4 bg-surface-subtle hover:border-outline transition-colors"
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold text-ink text-sm">{offer.dentistName}</h3>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenCv(offer.dentistId)}
-                        className="text-xs font-semibold text-primary-ink hover:underline px-1.5 py-0.5"
-                      >
-                        View CV
-                      </button>
-                      <span
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono uppercase font-semibold tracking-wider ${getOfferStatusBadgeClass(
-                          offer.status
-                        )}`}
-                      >
-                        {offer.status}
-                      </span>
-                      {offer.escrowStatus && offer.escrowStatus !== 'None' && (
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono uppercase font-semibold tracking-wider bg-primary-container text-on-primary-container">
-                          Escrow: {offer.escrowStatus}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold text-ink text-sm">{offer.dentistName}</h3>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCv(offer.dentistId)}
+                          className="text-xs font-semibold text-primary-ink hover:underline px-1.5 py-0.5"
+                        >
+                          View CV
+                        </button>
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-mono uppercase font-semibold tracking-wider ${getOfferStatusBadgeClass(
+                            offer.status
+                          )}`}
+                        >
+                          {offer.status}
                         </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-ink-muted">
-                      {offer.role} · {offer.dates} ·{' '}
-                      <span className="font-mono tabular-nums text-primary-ink font-semibold">{offer.rate}</span>
-                    </p>
-                    {offer.counterOffer && (
-                      <p className="text-xs text-warning font-semibold">
-                        Counter Proposal: {offer.counterOffer.proposedRate} — "{offer.counterOffer.note}"
+                        {offer.escrowStatus && offer.escrowStatus !== 'None' && (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono uppercase font-semibold tracking-wider bg-primary-container text-on-primary-container">
+                            Escrow: {offer.escrowStatus}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-ink-muted">
+                        {offer.role} · {offer.dates} ·{' '}
+                        <span className="font-mono tabular-nums text-primary-ink font-semibold">{offer.rate}</span>
                       </p>
-                    )}
-                    <p className="text-[11px] font-mono text-ink-subtle flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[14px]">schedule</span> {offer.timeAgo}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {offer.status === 'Accepted' && offer.escrowStatus === 'Holding' && (
+                      {offer.counterOffer && (
+                        <p className="text-xs text-warning font-semibold">
+                          Counter Proposal: {offer.counterOffer.proposedRate} — "{offer.counterOffer.note}"
+                        </p>
+                      )}
+                      {offer.status === 'Accepted' && (
+                        <p className="text-xs font-mono text-secondary font-semibold">
+                          Accepted — open View CV to see practitioner direct line
+                        </p>
+                      )}
+                      <p className="text-[11px] font-mono text-ink-subtle flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[14px]">schedule</span> {offer.timeAgo}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => handleReleaseEscrow(offer.id)}
-                        className="bg-[#16A34A] hover:bg-[#15803D] text-white px-3.5 rounded-xl font-semibold text-xs flex items-center gap-1.5 min-h-[44px] transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">payments</span>
-                        <span>Release Escrow</span>
-                      </button>
-                    )}
-                    {offer.status !== 'Accepted' && offer.status !== 'Declined' && (
-                      <button
-                        type="button"
-                        onClick={() => startEditOffer(offer)}
+                        onClick={() =>
+                          setOpenMessageOfferId((prev) => (prev === offer.id ? null : offer.id))
+                        }
                         className="text-ink hover:bg-surface-muted bg-surface-card px-3.5 rounded-xl transition-colors flex items-center gap-1 font-semibold text-xs border border-outline-variant min-h-[44px]"
                       >
-                        <span className="material-symbols-outlined text-[18px] text-primary-ink">edit</span>
-                        <span>Edit</span>
+                        <span className="material-symbols-outlined text-[18px] text-primary-ink">forum</span>
+                        <span>{openMessageOfferId === offer.id ? 'Hide Messages' : 'Messages'}</span>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteOffer(offer.id)}
-                      className="text-error hover:bg-error-container bg-surface-card px-3.5 rounded-xl transition-colors flex items-center gap-1 font-semibold text-xs border border-outline-variant min-h-[44px]"
-                    >
-                      <span className="material-symbols-outlined text-[18px]">delete</span>
-                      <span>Delete</span>
-                    </button>
+                      {offer.status === 'Accepted' && offer.escrowStatus === 'Holding' && (
+                        <button
+                          type="button"
+                          onClick={() => handleReleaseEscrow(offer.id)}
+                          className="bg-[#16A34A] hover:bg-[#15803D] text-white px-3.5 rounded-xl font-semibold text-xs flex items-center gap-1.5 min-h-[44px] transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">payments</span>
+                          <span>Release Escrow</span>
+                        </button>
+                      )}
+                      {offer.status !== 'Accepted' && offer.status !== 'Declined' && (
+                        <button
+                          type="button"
+                          onClick={() => startEditOffer(offer)}
+                          className="text-ink hover:bg-surface-muted bg-surface-card px-3.5 rounded-xl transition-colors flex items-center gap-1 font-semibold text-xs border border-outline-variant min-h-[44px]"
+                        >
+                          <span className="material-symbols-outlined text-[18px] text-primary-ink">edit</span>
+                          <span>Edit</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOffer(offer.id)}
+                        className="text-error hover:bg-error-container bg-surface-card px-3.5 rounded-xl transition-colors flex items-center gap-1 font-semibold text-xs border border-outline-variant min-h-[44px]"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">delete</span>
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </div>
+                  {openMessageOfferId === offer.id && <OfferMessagesPanel offerId={offer.id} />}
                 </div>
               ))
             )}

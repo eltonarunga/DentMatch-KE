@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import MobileBottomNav from '../components/MobileBottomNav';
 import StatusBanner from '../components/StatusBanner';
-import { SessionStore } from '../lib/dataStore';
+import { useAuth } from '../lib/authContext';
 import { ApiService, type Dentist, type Offer } from '../lib/api';
 import { getOfferStatusBadgeClass } from '../lib/format';
 
 export default function DentistDashboard() {
-  const cachedUser = SessionStore.getUser();
-  const [dentist, setDentist] = useState<Dentist | null>(cachedUser?.dentistProfile || null);
+  const { user } = useAuth();
+  const [dentist, setDentist] = useState<Dentist | null>(user?.dentistProfile || null);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');

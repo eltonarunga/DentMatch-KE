@@ -2,25 +2,26 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import StatusBanner from '../components/StatusBanner';
-import { SessionStore } from '../lib/dataStore';
+import { useAuth } from '../lib/authContext';
 import { ApiService, type Dentist, type DentistDocument, type KMPDCVerificationResult } from '../lib/api';
 
 export default function DentistOnboarding() {
   const navigate = useNavigate();
-  const cachedUser = SessionStore.getUser();
-  const initialDentist = cachedUser?.dentistProfile;
+  const { user, refreshUser } = useAuth();
+  const initialDentist = user?.dentistProfile;
 
   const [dentist, setDentist] = useState<Dentist | undefined>(initialDentist);
   const [step, setStep] = useState(1);
-  const [fullName, setFullName] = useState(initialDentist?.name || 'Dr. Dental Practitioner');
-  const [yearsOfPractice, setYearsOfPractice] = useState(parseInt(initialDentist?.experience || '8', 10) || 8);
-  const [specialty, setSpecialty] = useState(initialDentist?.specialty || 'Orthodontics Specialist');
+  const [fullName, setFullName] = useState(initialDentist?.name || user?.displayName || '');
+  const [phone, setPhone] = useState(initialDentist?.phone || user?.phone || '');
+  const [yearsOfPractice, setYearsOfPractice] = useState(parseInt(initialDentist?.experience || '5', 10) || 5);
+  const [specialty, setSpecialty] = useState(initialDentist?.specialty || 'General Dentistry');
   const [location, setLocation] = useState(initialDentist?.location || 'Nairobi (Kilimani / Westlands)');
   const [license, setLicense] = useState(
-    initialDentist?.license && initialDentist.license !== 'PENDING' ? initialDentist.license : 'A4930'
+    initialDentist?.license && initialDentist.license !== 'PENDING' ? initialDentist.license : ''
   );
   const [locumRate, setLocumRate] = useState(String(initialDentist?.locumDailyRate || 15000));
-  const [permanentRate, setPermanentRate] = useState(String(initialDentist?.permanentMonthlyRate || 280000));
+  const [permanentRate, setPermanentRate] = useState(String(initialDentist?.permanentMonthlyRate || 250000));
   const [isVisible, setIsVisible] = useState(initialDentist?.isVisible !== false);
 
   const [isVerifying, setIsVerifying] = useState(false);
@@ -37,11 +38,12 @@ export default function DentistOnboarding() {
   useEffect(() => {
     async function loadProfile() {
       try {
-        const user = await ApiService.getCurrentUser();
-        if (user.dentistProfile) {
-          const p = user.dentistProfile;
+        const currentUser = await ApiService.getCurrentUser();
+        if (currentUser.dentistProfile) {
+          const p = currentUser.dentistProfile;
           setDentist(p);
           setFullName(p.name);
+          if (p.phone) setPhone(p.phone);
           setYearsOfPractice(parseInt(p.experience, 10) || 1);
           setSpecialty(p.specialty);
           setLocation(p.location);
@@ -91,7 +93,7 @@ export default function DentistOnboarding() {
       return;
     }
 
-    const dentistId = dentist?.id || SessionStore.getUser()?.dentistId;
+    const dentistId = dentist?.id || user?.dentistId;
     if (!dentistId) {
       setErrorMsg('Active dentist session not found. Please sign in again.');
       return;
@@ -150,7 +152,7 @@ export default function DentistOnboarding() {
       return;
     }
 
-    const dentistId = dentist?.id || SessionStore.getUser()?.dentistId;
+    const dentistId = dentist?.id || user?.dentistId;
     if (!dentistId) {
       setErrorMsg('Session expired. Please sign in again.');
       return;
@@ -160,6 +162,7 @@ export default function DentistOnboarding() {
     try {
       await ApiService.updateDentistProfile(dentistId, {
         name: fullName.trim(),
+        phone: phone.trim() || undefined,
         specialty,
         location: location.trim(),
         experience: `${yearsOfPractice} Years`,
@@ -168,6 +171,7 @@ export default function DentistOnboarding() {
         permanentMonthlyRate: Number(permanentRate),
         isVisible,
       });
+      await refreshUser();
       navigate('/dashboard');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save onboarding profile.');
@@ -249,6 +253,18 @@ export default function DentistOnboarding() {
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     placeholder="Nairobi (Kilimani / Westlands)"
+                  />
+                </div>
+                <div>
+                  <label className="text-label-md text-ink-muted uppercase tracking-wider mb-1.5 block">
+                    Kenyan Mobile / M-Pesa Number (Private Until Offer Accepted)
+                  </label>
+                  <input
+                    type="tel"
+                    className="w-full px-4 min-h-[44px] bg-surface-subtle border border-outline rounded-xl focus:bg-surface-card focus:border-primary focus:ring-2 focus:ring-primary/20 font-mono text-sm font-medium text-ink outline-none"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+254 712 345 678"
                   />
                 </div>
               </div>
